@@ -70,6 +70,8 @@ OBJETIVO_PROT = DA.OBJETIVO_PROT if DA else 204
 
 
 def objetivo_kcal(dia_idx: int) -> int:
+    if DA and getattr(DA, "OBJETIVO_POR_DIA", None) and DA.OBJETIVO_POR_DIA.get(dia_idx):
+        return DA.OBJETIVO_POR_DIA[dia_idx]
     return OBJETIVO_KCAL_DESCANSO if dia_idx == 6 else OBJETIVO_KCAL
 
 logging.basicConfig(

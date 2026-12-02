@@ -16,6 +16,9 @@ AVISO_MIN = 30
 OBJETIVO_KCAL = round(DIETA["objetivos"]["kcal_entreno"])
 OBJETIVO_KCAL_DESCANSO = round(DIETA["objetivos"]["kcal_descanso"])
 OBJETIVO_PROT = round(DIETA["objetivos"]["proteina_g"])
+# Objetivo de cada día = suma de sus comidas (la dieta puede ciclar carbohidratos)
+OBJETIVO_POR_DIA = {NOMBRES_DIA.index(d["dia"]): round(d.get("kcal", 0)) for d in DIETA["dias"]}
+PROT_POR_DIA = {NOMBRES_DIA.index(d["dia"]): round(d.get("prot", 0)) for d in DIETA["dias"]}
 
 
 def _menos(hora: str, minutos: int) -> str:
