@@ -7,6 +7,39 @@
 
 ## Estudios pendientes de hacer
 
+### LISTA COMPLETA Y PRIORIZADA — 2026-12-02 (@medico)
+
+Pedido de Fede: "pasame los estudios que me tengo que hacer". Esta lista ordena y completa las de abajo (que siguen vigentes como historial). Es una guía para llevarle al médico presencial. Detalle de preparación y pedido textual para la consulta en `estudios.json` del scratchpad.
+
+**Fecha tope:** ECG + cardiología antes del lunes 14/12 (arranca la semana 5 del plan; el entrenador no pasa de la S3 sin ECG).
+
+**Prioridad 1 — esta semana, antes de seguir subiendo la rutina**
+- [ ] Consulta con médico clínico (examen, TA en consultorio, cintura, cuello, STOP-Bang y Epworth, riesgo CV, apto físico, validar los 4 suplementos).
+- [ ] Automedición de TA en casa 7 días (2 a la mañana y 2 a la noche) y TA antes de cada sesión.
+- [ ] ECG de reposo de 12 derivaciones + consulta con cardiólogo (antecedente: padre con marcapasos).
+- [ ] Ergometría máxima (da la FC máx real; con ECG normal destraba la Fase 2 y el tope de 121 lpm).
+- [ ] Laboratorio en UNA extracción (ayuno 10-12 h, sin fuerza intensa 24-48 h, sin alcohol 72 h, sin empezar creatina, D3, omega-3 ni magnesio antes): hemograma, glucemia, insulina + HOMA-IR, HbA1c, perfil lipídico, creatinina + urea + filtrado, orina completa, hepatograma, ionograma + calcio + fósforo + magnesio, TSH + T4 libre, 25-OH vitamina D, ácido úrico.
+
+**Prioridad 2 — este mes**
+- [ ] Laboratorio complementario (misma orden si se puede): ferritina + hierro + saturación, serología de Chagas, grupo sanguíneo y Rh, ApoB, Lp(a), PCR-us, testosterona total + SHBG + albúmina (7-10 am), microalbuminuria; condicionales: cortisol 8 am, cistatina C, curva de glucosa con insulina (PTOG 75 g).
+- [ ] Ecografía abdominal completa (hígado graso, riñones).
+- [ ] DXA de cuerpo entero con composición corporal (hacerla antes de empezar la creatina).
+- [ ] Poligrafía respiratoria domiciliaria o polisomnografía (despertares 3-4 am sostenidos más de 2 meses, IMC 35,9).
+- [ ] Ecocardiograma Doppler, Holter 24 h o MAPA 24 h, si el cardiólogo lo indica (condicionales).
+- [ ] Dermatólogo con mapeo de lunares.
+
+**Prioridad 3 — próximos 3 meses**
+- [ ] Colon: test de sangre oculta inmunológico o colonoscopía (decidir según el tipo de cáncer de la abuela).
+- [ ] Urología + PSA total (sin bici ni eyaculación 48 h antes).
+- [ ] Oftalmólogo (fondo de ojo). Sube de prioridad si glucemia o TA dan alteradas.
+- [ ] Odontólogo, serologías de una vez en la vida (HIV, hepatitis B y C, VDRL), vacunas del adulto.
+- [ ] Condicionales: elastografía hepática (si la eco muestra esteatosis o FIB-4 alto), ergoespirometría, score de calcio coronario.
+- [ ] Control de laboratorio a las 8-12 semanas (lípidos, hepatograma, creatinina, glucosa/insulina, 25-OH D).
+
+**Qué destraba cada estudio:** ECG + cardiología + ergometría = Fase 2 de entrenamiento y pasar de la S3. Lipidograma = dosis de omega-3 y tope de yemas. 25-OH D = dosis de D3. Función renal + orina = creatina, magnesio y proteína alta. Glucemia, insulina y HbA1c = estrategia de carbohidratos. TA = sodio y seguridad de las sesiones. Poligrafía = apnea y cualquier ayuda para dormir. DXA = meta real de % de grasa. Eco abdominal = hígado graso.
+
+**Datos que faltan y hay que averiguar:** por qué le pusieron el marcapasos al padre (tipo de bloqueo o arritmia, edad, Chagas); qué tipo de cáncer tuvo la abuela; peso y cintura actuales (último dato 17/04).
+
 ### ⚠️ ALERTA 2026-09-09 (@medico) — despertar precoz (3 am), sube urgencia del screening pendiente
 
 Fede reporta despertar a las 3 am (se acuesta 22:00, se duerme bien, no logra volver a dormir), sueño efectivo bajó de 6 h a ~5 h. Ver detalle del diferencial en `bitacora.md` 2026-09-09. **Esto NO es un estudio nuevo, es la misma lista de abajo (ECG, análisis, TA) que ya estaba pendiente desde abril — ahora hay un síntoma nuevo que depende de tenerlos para cerrar el diagnóstico** (descartar arritmia paroxística nocturna, HTA no controlada, alteración tiroidea/glucémica). Se agrega:

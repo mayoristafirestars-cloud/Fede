@@ -12,6 +12,14 @@
 **Impacto:** qué archivos se tocaron
 ```
 
+## 2026-12-02 (lista completa y priorizada de estudios)
+**Autor:** @medico
+**Qué:** Fede pidió "los estudios que me tengo que hacer". Se armó la lista completa en 3 prioridades. Prioridad 1 (esta semana): consulta con clínico, TA domiciliaria 7 días, ECG + cardiólogo, ergometría máxima y laboratorio base en una sola extracción (hemograma, glucemia, insulina + HOMA-IR, HbA1c, lipidograma, función renal, orina, hepatograma, ionograma + magnesio, TSH + T4L, 25-OH D, ácido úrico). Prioridad 2 (este mes): laboratorio complementario (ferritina, Chagas, ApoB, Lp(a), PCR-us, testosterona), ecografía abdominal, DXA, poligrafía/polisomnografía, dermatólogo, y ecocardiograma, Holter o MAPA si el cardiólogo lo indica. Prioridad 3: colon, urología + PSA, oftalmología, odontología, serologías, vacunas y control de laboratorio a las 8-12 semanas. Los 4 suplementos no se empiezan hasta después de la extracción y el visto bueno del médico; el whey sigue.
+**Por qué:** 7 meses sin ningún estudio, entrenamiento de 6 días con tope de FC autoimpuesto, riesgo cardiovascular y metabólico alto, 4 suplementos pendientes de validar y despertares de 3-4 am sostenidos. Plazo: ECG + cardiología antes del 14/12 (arranca la S5; sin ECG no se pasa de la S3).
+**Impacto:** `salud/agenda.md` (nueva sección), `salud/bitacora/2026-12-02-medico.md`, `estudios.json` del scratchpad. Sin cambios en `perfil.md`, `lesiones.md` ni `suplementacion.md`. Guía informativa: la decisión final es del médico presencial.
+
+---
+
 ## 2026-11-19 (2.º ajuste: despertar 06:00, desayuno liviano + segundo desayuno, suplementos)
 **Autor:** @nutricionista
 **Qué:** Fede se levanta a las 06:00 y pidió un desayuno liviano al levantarse y otro en el negocio, más todos los suplementos. Lun-jue: mini 06:00 (199 kcal, igual) y comida de huevos como segundo desayuno a las 09:00 en tupper; almuerzo 12:30 y merienda-cena 17:30 sin cambios. Viernes: desayuno liviano 06:00 (122 kcal, P 16), segundo desayuno 09:30 (402, P 28), almuerzo + pre-entreno 12:15 (la mini se fusiona con el almuerzo: 675, P 51), post-entreno 15:35 y merienda-cena 18:30 (5 tomas). Sábado: mini 07:00. Domingo: desayuno partido en 07:00 (152, P 24) y 10:00 (234, P 12), 4 tomas. Totales por día sin cambios (lun-sáb ~2.181 kcal / ~205 g P; dom 1.892 / 197). Suplementos dentro de la comida: whey 15 g (vie 20 g) y creatina 5 g con el shake, omega-3 1 g de EPA+DHA y vitamina D3 2.000 UI con el almuerzo, magnesio 300 mg con la merienda-cena. Omega-3 baja de 2-3 g a 1 g y D3 queda en 2.000 UI fija (antecedente paterno de arritmia, ECG y 25-OH D pendientes). Whey OK; creatina, omega-3, D3 y magnesio: validar con el médico antes. No se agregan psyllium, electrolitos, cafeína en cápsulas ni multivitamínico.
