@@ -13,6 +13,7 @@
 - **Medicación habitual:*NADA*
 - **Alergias:*NADA*
 - **Cirugías previas:*LO DIJE ANTES*
+- **Tipo de cuerpo (según Fede, 04/12/2026):** endomorfo — acumula grasa con facilidad, sobre todo abdominal, y responde peor a los carbohidratos. Coincide con la sospecha de resistencia a la insulina: carbohidratos ciclados y alrededor del entrenamiento, proteína alta, mucho movimiento fuera del gym. Confirmar con glucemia, insulina (HOMA-IR) y HbA1c.
 
 ## Notas del médico
 <!-- El @medico escribe acá observaciones importantes sobre el cuerpo del paciente -->
