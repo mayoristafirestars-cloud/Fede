@@ -1,0 +1,43 @@
+@page { size: A4; margin: 13mm 12mm 15mm; }
+:root { --ink:#0E1626; --muted:#566175; --line:#D9D6CF; --soft:#F1EFEA; --steel:#2B5A9B; --spark:#E85A1B; --sparksoft:#FFE9DC; }
+* { box-sizing: border-box; }
+body { margin:0; font: 9.5pt/1.42 Inter, Arial, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1,h2,h3 { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; text-transform: uppercase; margin: 0; line-height: 1.02; letter-spacing:.01em; }
+h1 { font-size: 44pt; } h2 { font-size: 22pt; margin-bottom: 6pt; } h3 { font-size: 12.5pt; margin: 9pt 0 4pt; color: var(--steel); }
+p { margin: 0 0 6pt; }
+.eyebrow { font-size: 7.5pt; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.page { break-after: page; } .page:last-child { break-after: auto; }
+.cover { display: flex; flex-direction: column; gap: 10pt; }
+.cover .band { background: var(--ink); color: #fff; padding: 24pt 22pt; border-radius: 10pt; }
+.cover .band .eyebrow { color: #B9C2D0; } .cover .band h1 { color: #fff; margin: 8pt 0 10pt; } .cover .band p { color: #D5DBE5; font-size: 11pt; max-width: 125mm; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7pt; }
+.box { border: 1px solid var(--line); border-radius: 8pt; padding: 9pt 11pt; break-inside: avoid; }
+.box.soft { background: var(--soft); border-color: transparent; } .box.hot { background: var(--sparksoft); border-color: transparent; }
+.box b.t { display:block; font-family:"Barlow Condensed",sans-serif; font-size: 12pt; text-transform: uppercase; margin-bottom: 3pt; }
+.grid3 .box { padding: 8pt 9pt; } .grid3 .list { font-size: 8.6pt; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid var(--line); padding: 4pt 5pt; text-align: left; vertical-align: top; }
+th { font-size: 7.2pt; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+tr { break-inside: avoid; }
+td.k { font-weight: 700; white-space: nowrap; }
+td small { display:block; font-weight:500; color: var(--muted); font-size: 7.3pt; white-space: normal; }
+tr.main td { background: var(--sparksoft); } tr.fin td { background: var(--soft); }
+td.blank { width: 22mm; border-left: 1px dashed var(--line); height: 18pt; }
+.tw table th, .tw table td { padding: 3pt 2pt; font-size: 7.6pt; text-align: center; } .tw table td:first-child, .tw table th:first-child { text-align: left; }
+.list { margin: 0; padding-left: 12pt; } .list li { margin-bottom: 2pt; }
+.foot { font-size: 7.8pt; color: var(--muted); margin-top: 6pt; } .muted { color: var(--muted); }
+.prio { display:inline-block; font-size:7.5pt; font-weight:700; padding:1pt 6pt; border-radius:20pt; white-space:nowrap; }
+.p1 { background:#FDE2D6; color:#9A3412; } .p2 { background:#E2EAF6; color:#1D3C67; } .p3 { background:var(--soft); color:var(--muted); }
+table.est td { font-size: 8.6pt; } table.est td:first-child { width: 42mm; font-weight:600; } table.est td.c { width: 14mm; text-align:center; }
+.check { display:inline-block; width:9pt; height:9pt; border:1.2px solid var(--ink); border-radius:2pt; margin-right:4pt; vertical-align:-1pt; }
+.big { font-family:"Barlow Condensed",sans-serif; font-size: 26pt; line-height:1; }
+.kpis { display:grid; grid-template-columns: repeat(4,1fr); gap:6pt; margin: 8pt 0; }
+.kpi { background: var(--soft); border-radius: 8pt; padding: 8pt; } .kpi small { display:block; color:var(--muted); font-size:7.5pt; }
+table.apps td { font-size: 8pt; } table.apps td:first-child { font-weight:700; width: 24mm; }
+td.pos { color:#14532D; } td.neg { color:#7C2D12; }
+.num-list { counter-reset: n; list-style:none; padding:0; margin:0; }
+.num-list > li { counter-increment: n; position:relative; padding: 6pt 0 6pt 26pt; border-bottom:1px solid var(--line); break-inside: avoid; }
+.num-list > li::before { content: counter(n); position:absolute; left:0; top:6pt; width:18pt; height:18pt; border-radius:50%; background: var(--ink); color:#fff; font: 700 9pt Inter, sans-serif; display:grid; place-items:center; }
+.num-list b.h { display:block; font-family:"Barlow Condensed",sans-serif; font-size: 12.5pt; text-transform: uppercase; }
+.tag { display:inline-block; font-size:7pt; font-weight:700; padding:1pt 5pt; border-radius:10pt; background:var(--soft); color:var(--muted); margin-left:4pt; }
