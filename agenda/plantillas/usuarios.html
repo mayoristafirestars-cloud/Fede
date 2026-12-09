@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titulo %}Personas y permisos{% endblock %}
+{% block contenido %}
+<h1>Personas y permisos</h1>
+<p class="nada">Recepción da, mueve y cancela turnos. Cada médico ve sólo su agenda. El administrador además maneja esta pantalla.</p>
+
+<table class="lista">
+  <thead><tr><th>Persona</th><th>Usuario</th><th>Rol</th><th>Último ingreso</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for p in personas %}
+  <tr class="{{ 'f-atendido' if not p.activo }}">
+    <td><strong>{{ p.nombre }}</strong></td>
+    <td>{{ p.usuario }}</td>
+    <td>{{ ROLES[p.rol] }}{% if p.medico %} · {{ p.medico }}{% endif %}</td>
+    <td>{% if p.ultimo_ingreso %}{{ p.ultimo_ingreso|ddmm }} {{ p.ultimo_ingreso|hhmm }}{% else %}Nunca{% endif %}</td>
+    <td>
+      {% if not p.activo %}<span class="estado"><span aria-hidden="true">—</span> De baja</span>
+      {% elif p.bloqueado %}<span class="estado e-ausente_sin_aviso"><span aria-hidden="true">✕</span> Bloqueado por intentos</span>
+      {% elif p.debe_cambiar_clave %}<span class="estado e-en_sala"><span aria-hidden="true">◆</span> Clave provisoria</span>
+      {% else %}<span class="estado e-atendido"><span aria-hidden="true">●</span> Activo</span>{% endif %}
+    </td>
+    <td class="acciones">
+      {% if p.activo %}
+      <details class="en-linea">
+        <summary class="boton chico texto">Dar clave nueva</summary>
+        <form method="post" action="/usuarios/{{ p.id }}/clave" class="fila">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Clave provisoria para {{ p.nombre }} <input type="text" name="clave" minlength="10" autocomplete="off" required></label>
+          <button class="boton chico">Guardar</button>
+        </form>
+      </details>
+      {% if p.id != yo.id %}
+      <form method="post" action="/usuarios/{{ p.id }}/activo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="boton chico texto peligro">Dar de baja</button></form>
+      {% endif %}
+      {% else %}
+      <form method="post" action="/usuarios/{{ p.id }}/activo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="boton chico texto" name="activo" value="1">Volver a dar de alta</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Agregar una persona</h2>
+<form method="post" action="/usuarios" class="tarjeta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if error %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ error }}</p>{% endif %}
+  <div class="fila">
+    <label>Nombre y apellido <input name="nombre" value="{{ v.nombre or '' }}" autocomplete="off" required></label>
+    <label>Usuario <input name="usuario" value="{{ v.usuario or '' }}" autocomplete="off" autocapitalize="none" placeholder="ej.: marta.gomez" required></label>
+    <label>Rol
+      <select name="rol" required>
+        {% for clave, texto in ROLES.items() %}<option value="{{ clave }}" {{ 'selected' if v.rol == clave }}>{{ texto }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Si es médico, cuál
+      <select name="medico"><option value="">—</option>{% for m in medicos %}<option value="{{ m.id }}" {{ 'selected' if v.medico == m.id }}>{{ m.nombre }}</option>{% endfor %}</select>
+    </label>
+    <label>Clave provisoria <input type="text" name="clave" minlength="10" autocomplete="off" required></label>
+    <button class="boton primario">Agregar</button>
+  </div>
+  <p class="nada">Pasale la clave provisoria en persona. Al entrar por primera vez, el sistema le pide que elija la suya.</p>
+</form>
+{% endblock %}

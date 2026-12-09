@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Cambiar mi clave{% endblock %}
+{% block clase %}sola{% endblock %}
+{% block contenido %}
+<form method="post" action="/clave" class="tarjeta entrada">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h1>{{ 'Elegí tu clave' if yo.debe_cambiar_clave else 'Cambiar mi clave' }}</h1>
+  <p class="nada">{% if yo.debe_cambiar_clave %}La clave que te dieron es provisoria. Elegí una que sólo vos conozcas.{% else %}Al cambiarla se cierran tus sesiones en otros equipos.{% endif %} Mínimo 10 caracteres.</p>
+  {% if error %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ error }}</p>{% endif %}
+  <input type="text" name="usuario" value="{{ yo.usuario }}" autocomplete="username" hidden>
+  <label>{{ 'Clave provisoria' if yo.debe_cambiar_clave else 'Clave actual' }} <input type="password" name="actual" autocomplete="current-password" required autofocus></label>
+  <label>Clave nueva <input type="password" name="nueva" autocomplete="new-password" minlength="10" required></label>
+  <label>Repetir la clave nueva <input type="password" name="repetida" autocomplete="new-password" minlength="10" required></label>
+  <button class="boton primario">Guardar clave</button>
+  {% if yo.debe_cambiar_clave %}<button class="boton texto" form="salir">Salir</button>{% else %}<a class="boton texto" href="/">Volver sin cambiar</a>{% endif %}
+</form>
+<form method="post" action="/salir" id="salir"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+{% endblock %}

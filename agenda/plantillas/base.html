@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}Agenda{% endblock %}</title>
+<meta name="csrf" content="{{ csrf }}">
 <link rel="stylesheet" href="/estatico/agenda.css">
 {% block cabeza %}{% endblock %}
 </head>
@@ -12,11 +13,22 @@
 <header class="barra">
   <a class="marca" href="/"><span class="logo">{{ icono('agenda') }}</span><span>Agenda</span></a>
   <div class="barra-centro">{% block barra %}{% endblock %}</div>
+  {% if yo and not yo.debe_cambiar_clave %}
   <nav aria-label="Secciones">
-    <a class="redondo" href="/buscar" data-tecla="b" aria-label="Buscar horario libre" title="Buscar horario libre (B)">{{ icono('buscar') }}</a>
+    {% if yo.rol != 'medico' %}<a class="redondo" href="/buscar" data-tecla="b" aria-label="Buscar horario libre" title="Buscar horario libre (B)">{{ icono('buscar') }}</a>{% endif %}
     {% block barra_derecha %}<a class="boton contorno" href="/" data-tecla="t">Hoy</a>
-    <a class="boton primario" href="/turnos/nuevo" data-tecla="n">{{ icono('mas') }} Dar turno</a>{% endblock %}
+    {% if yo.rol != 'medico' %}<a class="boton primario" href="/turnos/nuevo" data-tecla="n">{{ icono('mas') }} Dar turno</a>{% endif %}{% endblock %}
+    <details class="cuenta-menu">
+      <summary aria-label="Mi cuenta: {{ yo.nombre }}" title="{{ yo.nombre }} · {{ ROLES[yo.rol] }}"><span class="avatar chico">{{ yo.nombre[0]|upper }}</span></summary>
+      <div class="menu">
+        <p><strong>{{ yo.nombre }}</strong><br><span>{{ ROLES[yo.rol] }} · {{ yo.usuario }}</span></p>
+        {% if yo.rol == 'administrador' %}<a href="/usuarios">Personas y permisos</a>{% endif %}
+        <a href="/clave">Cambiar mi clave</a>
+        <form method="post" action="/salir"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Salir</button></form>
+      </div>
+    </details>
   </nav>
+  {% endif %}
 </header>
 <div class="marco">
 {% block lateral %}{% endblock %}

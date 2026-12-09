@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from agenda import motor, web
+from agenda import acceso, motor, web
 
 from .conftest import URL, proximo
 
@@ -13,13 +13,41 @@ from .conftest import URL, proximo
 @pytest.fixture
 def cliente(conn, centro, monkeypatch):
     monkeypatch.setattr(web, "URL", URL)
+    monkeypatch.setattr(web, "SOLO_HTTPS", False)
     hoy = datetime.now(motor.ZONA).date()
     conn.execute(
         "INSERT INTO excepciones_horario (medico_id, sede_id, fecha, hora_desde, hora_hasta) "
         "VALUES (%s, %s, %s, '00:00', '23:59')",
         (centro["medico"], centro["sede"], hoy),
     )
-    return TestClient(web.app, follow_redirects=False)
+    return entrar(conn, "recepcion")
+
+
+CLAVE = "clave-de-prueba-1"
+
+
+class Cliente(TestClient):
+    """Manda solo el código anti-falsificación en cada envío, como hace la pantalla."""
+
+    csrf = ""
+
+    def post(self, url, data=None, **kw):
+        return super().post(url, data={"csrf": self.csrf, **(data or {})}, **kw)
+
+
+def entrar(conn, rol, medico_id=None, usuario=None):
+    usuario = usuario or rol
+    acceso.crear_usuario(conn, usuario=usuario, nombre=f"Persona {usuario}", rol=rol,
+                         clave=CLAVE, medico_id=medico_id, debe_cambiar_clave=False)  # fmt: skip
+    c = Cliente(web.app, follow_redirects=False)
+    r = c.post("/entrar", data={"usuario": usuario, "clave": CLAVE})
+    assert r.status_code == 303, r.text
+    c.csrf = conn.execute(
+        "SELECT s.csrf FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id "
+        "WHERE u.usuario = %s",
+        (usuario,),
+    ).fetchone()[0]
+    return c
 
 
 def _formulario(centro, inicio, **extra):

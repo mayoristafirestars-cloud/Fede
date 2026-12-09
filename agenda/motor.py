@@ -647,8 +647,9 @@ def historial(conn: psycopg.Connection, turno_id: int) -> list[dict]:
     """Quién hizo qué con un turno, del más viejo al más nuevo."""
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """SELECT cuando, actor, accion, detalle FROM turnos_historial
-               WHERE turno_id = %s ORDER BY cuando, id""",
+            """SELECT h.cuando, h.actor, h.accion, h.detalle, u.nombre AS persona
+               FROM turnos_historial h LEFT JOIN usuarios u ON u.id = h.usuario_id
+               WHERE h.turno_id = %s ORDER BY h.cuando, h.id""",
             (turno_id,),
         )
         return cur.fetchall()

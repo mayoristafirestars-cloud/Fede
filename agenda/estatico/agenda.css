@@ -246,3 +246,29 @@ dialog::backdrop { background: rgb(0 0 0 / 28%); animation: velo .2s; }
   .lista td.acciones { display: flex; justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Entrar, cuenta y personas */
+.sola main { max-width: 420px; padding-top: 6vh; }
+.entrada { display: grid; gap: 1rem; padding: 2.2rem 2rem; border-radius: 28px; }
+.entrada h1 { font-size: 1.5rem; }
+.entrada p { margin: 0; }
+.entrada input { width: 100%; }
+.entrada .boton { justify-content: center; }
+.logo.grande { width: 48px; height: 48px; border-radius: 12px; }
+.avatar.chico { width: 34px; height: 34px; background: var(--azul); }
+.cuenta-menu { position: relative; margin: 0 0 0 .25rem; }
+.cuenta-menu summary { list-style: none; cursor: pointer; margin: 0; border-radius: 50%; padding: 3px; transition: background .15s; }
+.cuenta-menu summary::-webkit-details-marker { display: none; }
+.cuenta-menu summary:hover { background: rgb(60 64 67 / 12%); }
+.menu { position: absolute; right: 0; top: calc(100% + 8px); width: 260px; background: #e9eef6; border-radius: 20px; box-shadow: var(--sombra-2); padding: .5rem; z-index: 30; animation: abrir .18s var(--suave-curva); transform-origin: top right; }
+.menu p { margin: 0 0 .4rem; padding: .9rem 1rem; background: var(--papel); border-radius: 14px; }
+.menu p span { color: var(--suave); font-size: .8125rem; }
+.menu a, .menu button { display: block; width: 100%; text-align: left; font: inherit; font-weight: 500; color: var(--tinta); background: transparent; border: 0; padding: .7rem 1rem; border-radius: 12px; text-decoration: none; cursor: pointer; }
+.menu a:hover, .menu button:hover { background: rgb(60 64 67 / 10%); }
+.en-linea { margin: 0; position: relative; }
+.en-linea summary { list-style: none; margin: 0; }
+.en-linea summary::-webkit-details-marker { display: none; }
+.en-linea form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; background: var(--papel); padding: 1rem; border-radius: 16px; box-shadow: var(--sombra-2); flex-wrap: nowrap; text-align: left; }
+.boton.texto.peligro { border-color: transparent; }
+body:not(.con-lateral) .lista th { position: static; }
+body:not(.con-lateral) .lista td.acciones { flex-wrap: nowrap; align-items: center; }

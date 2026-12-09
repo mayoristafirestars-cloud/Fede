@@ -17,7 +17,7 @@
 
 {% block lateral %}
 <aside class="lateral">
-  <a class="crear" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}" data-tecla="n">{{ icono('mas') }} Dar turno</a>
+  {% if yo.rol != 'medico' %}<a class="crear" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}" data-tecla="n">{{ icono('mas') }} Dar turno</a>{% endif %}
 
   <section class="mini" aria-label="Calendario">
     <div class="mini-cabeza">
@@ -58,7 +58,7 @@
     </ul>
   </section>
   {% endif %}
-  <p class="teclas"><kbd>←</kbd> <kbd>→</kbd> día · <kbd>T</kbd> hoy · <kbd>G</kbd> día · <kbd>L</kbd> lista · <kbd>N</kbd> dar turno · <kbd>B</kbd> buscar</p>
+  <p class="teclas"><kbd>←</kbd> <kbd>→</kbd> día · <kbd>T</kbd> hoy · <kbd>G</kbd> día · <kbd>L</kbd> lista{% if yo.rol != 'medico' %} · <kbd>N</kbd> dar turno · <kbd>B</kbd> buscar{% endif %}</p>
 </aside>
 {% endblock %}
 
@@ -72,7 +72,7 @@
   <div class="vacio-icono">{{ icono('agenda') }}</div>
   <h2>Nadie atiende este día</h2>
   <p>No hay médicos con horario ni turnos cargados para el {{ fecha.strftime('%d/%m/%Y') }}.</p>
-  <p><a class="boton primario" href="/buscar">Buscar el próximo horario libre</a></p>
+  {% if yo.rol != 'medico' %}<p><a class="boton primario" href="/buscar">Buscar el próximo horario libre</a></p>{% endif %}
 </div>
 
 {% elif vista == 'lista' %}
@@ -81,7 +81,7 @@
   <div class="vacio-icono">{{ icono('agenda') }}</div>
   <h2>Todavía no hay turnos para este día</h2>
   <p>Atiende{{ 'n' if medicos|length > 1 }}: {% for m in medicos %}{{ m.nombre }}{{ ', ' if not loop.last }}{% endfor %}.</p>
-  <p><a class="boton primario" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}">Dar el primer turno</a></p>
+  {% if yo.rol != 'medico' %}<p><a class="boton primario" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}">Dar el primer turno</a></p>{% endif %}
 </div>
 {% else %}
 <table class="lista">
@@ -125,7 +125,7 @@
       {% for h in grilla.horas %}<div class="g-linea" style="top: {{ h.top }}px"></div>{% endfor %}
       {% for f in m.cajas_franjas %}<div class="g-franja" style="top: {{ f.top }}px; height: {{ f.alto }}px"></div>{% endfor %}
       {% for b in m.cajas_bloqueos %}<div class="g-bloqueo" style="top: {{ b.top }}px; height: {{ b.alto }}px"><span>No atiende</span></div>{% endfor %}
-      {% for h in m.cajas_huecos %}
+      {% for h in m.cajas_huecos if yo.rol != 'medico' %}
       <a class="g-hueco" style="top: {{ h.top }}px; height: {{ h.alto }}px"
          href="/turnos/nuevo?medico={{ m.id }}&fecha={{ fecha.isoformat() }}&hora={{ h.inicio|hhmm }}"
          aria-label="Dar turno con {{ m.nombre }} a las {{ h.inicio|hhmm }}"><span>{{ h.inicio|hhmm }} · libre</span></a>
@@ -138,8 +138,8 @@
           <span class="g-detalle">{{ t.inicio|hhmm }} · {{ t.tipo }}</span>
           <span class="g-estado">{% include "_estado.html" %}</span>
         </a>
-        {% if t.siguiente %}
-        <form method="post" action="/turnos/{{ t.id }}/estado" class="g-accion">
+        {% if t.siguiente and (yo.rol != 'medico' or t.asistencia != 'pendiente') %}
+        <form method="post" action="/turnos/{{ t.id }}/estado" class="g-accion"><input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="volver" value="{{ aqui }}">
           <button class="boton chico blanco" name="asistencia" value="{{ t.siguiente[0] }}">{{ t.siguiente[1] }}</button>
         </form>

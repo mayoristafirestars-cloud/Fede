@@ -1,12 +1,14 @@
 """Pantalla de recepción de la agenda.
 
-Todo cambio pasa por el motor: esta capa sólo arma las pantallas. Todavía no
-tiene inicio de sesión, así que sólo debe usarse con datos ficticios.
+Todo cambio pasa por el motor: esta capa sólo arma las pantallas. Nada se ve
+sin iniciar sesión, y cada rol (recepción, médico, administrador) tiene sus
+permisos.
 """
 
 from __future__ import annotations
 
 import calendar
+import hmac
 import os
 import re
 import uuid
@@ -15,21 +17,96 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import psycopg
-from fastapi import Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, Form, Header, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from psycopg.rows import dict_row
 
-from . import motor
+from . import acceso, motor
 from .motor import ZONA
 
 AQUI = Path(__file__).parent
 URL = os.environ.get("AGENDA_DB_URL", "postgresql://agenda:agenda@localhost/agenda_dev")
 
-app = FastAPI(title="Agenda", docs_url=None, redoc_url=None, openapi_url=None)
+GALLETA = "agenda_sesion"
+# La sesión sólo viaja por conexión cifrada. AGENDA_SIN_HTTPS=1 lo afloja para
+# probar en la propia computadora; nunca en el centro.
+SOLO_HTTPS = os.environ.get("AGENDA_SIN_HTTPS") != "1"
+
+
+class NecesitaEntrar(Exception):
+    pass
+
+
+class DebeCambiarClave(Exception):
+    pass
+
+
+class SinPermiso(Exception):
+    pass
+
+
+def base():
+    conn = psycopg.connect(URL, autocommit=True, row_factory=dict_row)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+# Lo único que puede abrir un médico: su día, sus turnos y su propia clave.
+MEDICO_PUEDE = re.compile(r"^/(|clave|salir|turnos/\d+(/tarjeta|/estado)?)$")
+SOLO_ADMINISTRADOR = re.compile(r"^/usuarios(/|$)")
+
+
+def guardia(request: Request, csrf: str = Form(""), x_csrf: str = Header(""),
+            conn: psycopg.Connection = Depends(base)) -> None:  # fmt: skip
+    """Se ejecuta antes de cada pantalla: sin sesión no se ve nada."""
+    ruta = request.url.path
+    yo = acceso.sesion(conn, request.cookies.get(GALLETA))
+    request.state.usuario = yo
+    if ruta == "/entrar":
+        return
+    if yo is None:
+        raise NecesitaEntrar
+    # Queda anotado en el historial qué persona hizo cada cambio.
+    conn.execute("SELECT set_config('agenda.usuario_id', %s, false)", (str(yo["id"]),))
+    if request.method == "POST" and not hmac.compare_digest(csrf or x_csrf, yo["csrf"]):
+        raise SinPermiso("La página quedó vieja. Volvé a cargarla y probá de nuevo.")
+    if yo["debe_cambiar_clave"] and ruta not in ("/clave", "/salir"):
+        raise DebeCambiarClave
+    if yo["rol"] == "medico" and not MEDICO_PUEDE.match(ruta):
+        raise SinPermiso("Tu usuario no tiene permiso para eso.")
+    if yo["rol"] != "administrador" and SOLO_ADMINISTRADOR.match(ruta):
+        raise SinPermiso("Sólo el administrador puede entrar ahí.")
+
+
+def contexto(request: Request) -> dict:
+    yo = getattr(request.state, "usuario", None)
+    return {"yo": yo, "csrf": yo["csrf"] if yo else ""}
+
+
+app = FastAPI(title="Agenda", docs_url=None, redoc_url=None, openapi_url=None,
+              dependencies=[Depends(guardia)])  # fmt: skip
 app.mount("/estatico", StaticFiles(directory=AQUI / "estatico"), name="estatico")
-plantillas = Jinja2Templates(directory=AQUI / "plantillas")
+plantillas = Jinja2Templates(directory=AQUI / "plantillas", context_processors=[contexto])
+
+
+@app.middleware("http")
+async def cabeceras_de_seguridad(request: Request, call_next):
+    respuesta = await call_next(request)
+    respuesta.headers["X-Frame-Options"] = "DENY"
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    respuesta.headers["Referrer-Policy"] = "same-origin"
+    respuesta.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; "
+        "form-action 'self'; base-uri 'none'"
+    )
+    if not request.url.path.startswith("/estatico"):
+        # Los datos de pacientes no quedan guardados en el navegador.
+        respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -80,14 +157,6 @@ ACTORES = {
 }
 
 
-def base():
-    conn = psycopg.connect(URL, autocommit=True, row_factory=dict_row)
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
 def hoy() -> date:
     return datetime.now(ZONA).date()
 
@@ -110,7 +179,7 @@ plantillas.env.filters["hhmm"] = hhmm
 plantillas.env.filters["fecha_larga"] = fecha_larga
 plantillas.env.filters["ddmm"] = lambda m: m.astimezone(ZONA).strftime("%d/%m")
 plantillas.env.filters["iso"] = lambda m: m.astimezone(ZONA).date().isoformat()
-plantillas.env.globals.update(ESTADOS=ESTADOS, MOTIVOS=MOTIVOS, ACTORES=ACTORES)
+plantillas.env.globals.update(ESTADOS=ESTADOS, MOTIVOS=MOTIVOS, ACTORES=ACTORES, ROLES=acceso.ROLES)
 
 
 def leer_fecha(texto: str | None) -> date:
@@ -179,16 +248,20 @@ def limites(d: date) -> tuple[datetime, datetime]:
     return inicio, inicio + timedelta(days=1)
 
 
-def datos_del_dia(conn: psycopg.Connection, d: date) -> dict:
-    """Médicos que atienden ese día, con sus franjas, bloqueos, turnos y huecos."""
+def datos_del_dia(conn: psycopg.Connection, d: date, solo_medico: int | None = None) -> dict:
+    """Médicos que atienden ese día, con sus franjas, bloqueos, turnos y huecos.
+
+    Con solo_medico, únicamente la agenda de ese médico.
+    """
     motor.vencer_reservas(conn)
     a, b = limites(d)
     ahora = datetime.now(ZONA)
     turnos = conn.execute(
         _TURNO_SQL
         + """WHERE t.periodo && tstzrange(%s, %s) AND t.estado IN ('temporal', 'confirmado')
+               AND (%s::int IS NULL OR t.medico_id = %s)
              ORDER BY lower(t.periodo), t.sobreturno, t.id""",
-        (a, b),
+        (a, b, solo_medico, solo_medico),
     ).fetchall()
     franjas = conn.execute(
         """SELECT medico_id, hora_desde, hora_hasta FROM horarios
@@ -205,6 +278,8 @@ def datos_del_dia(conn: psycopg.Connection, d: date) -> dict:
         (a, b),
     ).fetchall()
     ids = sorted({f["medico_id"] for f in franjas} | {t["medico_id"] for t in turnos})
+    if solo_medico is not None:
+        ids = [i for i in ids if i == solo_medico]
     medicos = conn.execute(
         "SELECT id, nombre, especialidad, sobreturnos_por_dia FROM medicos "
         "WHERE id = ANY(%s) ORDER BY nombre",
@@ -310,7 +385,7 @@ def dia(request: Request, fecha: str | None = None, vista: str = "grilla", aviso
         conn: psycopg.Connection = Depends(base)):  # fmt: skip
     d = leer_fecha(fecha)
     vista = vista if vista in ("grilla", "lista") else "grilla"
-    datos = datos_del_dia(conn, d)
+    datos = datos_del_dia(conn, d, request.state.usuario["medico_id"])
     grilla = armar_grilla(datos, d) if datos["medicos"] else None
     en_sala = [t for t in datos["turnos"] if t["estado_clave"] == "en_sala"]
     return plantillas.TemplateResponse(
@@ -495,6 +570,12 @@ def buscar_turno(conn: psycopg.Connection, turno_id: int) -> dict | None:
     return completar(t, datetime.now(ZONA)) if t else None
 
 
+def ajeno(request: Request, t: dict) -> bool:
+    """Un médico no puede ver turnos de otro médico."""
+    mio = request.state.usuario["medico_id"]
+    return mio is not None and t["medico_id"] != mio
+
+
 def no_existe(request: Request):
     return plantillas.TemplateResponse(request, "no_existe.html", {}, status_code=404)
 
@@ -503,7 +584,7 @@ def no_existe(request: Request):
 def ver_turno(request: Request, turno_id: int, aviso: str = "",
               conn: psycopg.Connection = Depends(base)):  # fmt: skip
     t = buscar_turno(conn, turno_id)
-    if t is None:
+    if t is None or ajeno(request, t):
         return no_existe(request)
     ahora = datetime.now(ZONA)
     return plantillas.TemplateResponse(
@@ -526,7 +607,7 @@ def tarjeta(request: Request, turno_id: int, volver: str = "/",
             conn: psycopg.Connection = Depends(base)):  # fmt: skip
     """Ficha corta del turno, para abrirla encima de la agenda sin cambiar de pantalla."""
     t = buscar_turno(conn, turno_id)
-    if t is None:
+    if t is None or ajeno(request, t):
         return HTMLResponse("<p class='nada'>Ese turno ya no existe.</p>", status_code=404)
     if not volver.startswith("/") or volver.startswith("//"):
         volver = "/"
@@ -539,10 +620,17 @@ def tarjeta(request: Request, turno_id: int, volver: str = "/",
 
 
 @app.post("/turnos/{turno_id}/estado")
-def cambiar_estado(turno_id: int, asistencia: str = Form(), volver: str = Form("/"),
-                   conn: psycopg.Connection = Depends(base)):  # fmt: skip
+def cambiar_estado(request: Request, turno_id: int, asistencia: str = Form(),
+                   volver: str = Form("/"), conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    actor = "recepcion"
+    if request.state.usuario["rol"] == "medico":
+        # El médico sólo mueve sus propios turnos, y no marca ausencias.
+        actor = "medico"
+        t = buscar_turno(conn, turno_id)
+        if t is None or ajeno(request, t) or asistencia not in ("en_sala", "en_consulta", "atendido"):
+            return volver_a(volver, "No se pudo: tu usuario no tiene permiso para eso.")
     try:
-        motor.marcar(conn, turno_id, asistencia, actor="recepcion")
+        motor.marcar(conn, turno_id, asistencia, actor=actor)
     except motor.ErrorDeAgenda as e:
         return volver_a(volver, f"No se pudo: {e}.")
     return volver_a(volver)
@@ -649,3 +737,146 @@ def error_inesperado(request: Request, _: Exception):
          "detalle": "El último cambio no se guardó. Si se repite, avisá a quien mantiene el sistema."},
         status_code=500,
     )  # fmt: skip
+
+
+@app.exception_handler(NecesitaEntrar)
+def a_entrar(request: Request, _: Exception):
+    destino = "/entrar"
+    if request.method == "GET" and request.url.path != "/":
+        destino += "?" + urlencode({"volver": request.url.path})
+    return RedirectResponse(destino, status_code=303)
+
+
+@app.exception_handler(DebeCambiarClave)
+def a_cambiar_clave(request: Request, _: Exception):
+    return RedirectResponse("/clave", status_code=303)
+
+
+@app.exception_handler(SinPermiso)
+def sin_permiso(request: Request, e: Exception):
+    return plantillas.TemplateResponse(
+        request, "error.html", {"titulo": "No se puede", "detalle": str(e)}, status_code=403
+    )
+
+
+# --- Entrar, salir y claves ---
+
+
+@app.get("/entrar", response_class=HTMLResponse)
+def entrar_form(request: Request, volver: str = "/"):
+    if request.state.usuario:
+        return volver_a(volver)
+    return plantillas.TemplateResponse(request, "entrar.html", {"volver": volver, "usuario": ""})
+
+
+@app.post("/entrar")
+def entrar(request: Request, usuario: str = Form(""), clave: str = Form(""),
+           volver: str = Form("/"), conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        token = acceso.ingresar(conn, usuario, clave)
+    except acceso.ErrorDeAcceso as e:
+        return plantillas.TemplateResponse(
+            request, "entrar.html",
+            {"volver": volver, "usuario": usuario.strip()[:80], "error": f"{e}."},
+            status_code=401,
+        )  # fmt: skip
+    respuesta = volver_a(volver)
+    respuesta.set_cookie(GALLETA, token, max_age=acceso.HORAS_DE_SESION * 3600, httponly=True,
+                         samesite="lax", secure=SOLO_HTTPS, path="/")  # fmt: skip
+    return respuesta
+
+
+@app.post("/salir")
+def salir(request: Request, conn: psycopg.Connection = Depends(base)):
+    acceso.salir(conn, request.cookies.get(GALLETA))
+    respuesta = RedirectResponse("/entrar", status_code=303)
+    respuesta.delete_cookie(GALLETA, path="/")
+    return respuesta
+
+
+@app.get("/clave", response_class=HTMLResponse)
+def clave_form(request: Request, aviso: str = ""):
+    return plantillas.TemplateResponse(request, "clave.html", {"aviso": aviso})
+
+
+@app.post("/clave")
+def clave_cambiar(request: Request, actual: str = Form(""), nueva: str = Form(""),
+                  repetida: str = Form(""), conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    yo = request.state.usuario
+    guardada = conn.execute("SELECT clave_hash FROM usuarios WHERE id = %s", (yo["id"],)).fetchone()
+    error = None
+    if not acceso.verificar_clave(actual, guardada["clave_hash"]):
+        error = "La clave actual no es correcta"
+    elif nueva != repetida:
+        error = "Las dos claves nuevas no coinciden"
+    elif nueva == actual:
+        error = "La clave nueva tiene que ser distinta de la actual"
+    else:
+        try:
+            acceso.cambiar_clave(conn, yo["id"], nueva, conservar=request.cookies.get(GALLETA))
+        except acceso.ErrorDeAcceso as e:
+            error = str(e)
+    if error:
+        return plantillas.TemplateResponse(
+            request, "clave.html", {"error": f"{error}."}, status_code=422
+        )
+    return volver_a("/", "Clave cambiada.")
+
+
+# --- Personas que usan el sistema (sólo administrador) ---
+
+
+def pantalla_usuarios(request: Request, conn: psycopg.Connection, estado: int = 200, **extra):
+    personas = conn.execute(
+        """SELECT u.id, u.usuario, u.nombre, u.rol, u.activo, u.ultimo_ingreso,
+                  u.debe_cambiar_clave, u.bloqueado_hasta > now() AS bloqueado, m.nombre AS medico
+           FROM usuarios u LEFT JOIN medicos m ON m.id = u.medico_id
+           ORDER BY u.activo DESC, u.nombre"""
+    ).fetchall()
+    medicos = conn.execute("SELECT id, nombre FROM medicos WHERE activo ORDER BY nombre").fetchall()
+    return plantillas.TemplateResponse(
+        request, "usuarios.html", {"personas": personas, "medicos": medicos, "v": {}, **extra},
+        status_code=estado,
+    )  # fmt: skip
+
+
+@app.get("/usuarios", response_class=HTMLResponse)
+def usuarios(request: Request, aviso: str = "", conn: psycopg.Connection = Depends(base)):
+    return pantalla_usuarios(request, conn, aviso=aviso)
+
+
+@app.post("/usuarios")
+def usuarios_crear(request: Request, usuario: str = Form(""), nombre: str = Form(""),
+                   rol: str = Form(""), medico: str = Form(""), clave: str = Form(""),
+                   conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        acceso.crear_usuario(
+            conn, usuario=usuario, nombre=nombre, rol=rol, clave=clave,
+            medico_id=entero(medico) if rol == "medico" else None,
+        )  # fmt: skip
+    except acceso.ErrorDeAcceso as e:
+        v = {"usuario": usuario, "nombre": nombre, "rol": rol, "medico": entero(medico)}
+        return pantalla_usuarios(request, conn, 422, error=f"{e}.", v=v)
+    return volver_a("/usuarios", "Persona agregada. Al entrar por primera vez va a elegir su clave.")
+
+
+@app.post("/usuarios/{usuario_id}/clave")
+def usuarios_clave(request: Request, usuario_id: int, clave: str = Form(""),
+                   conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        acceso.cambiar_clave(conn, usuario_id, clave, debe_cambiar_clave=True)
+    except acceso.ErrorDeAcceso as e:
+        return volver_a("/usuarios", f"No se cambió la clave: {e}.")
+    return volver_a("/usuarios", "Clave provisoria guardada. Sus sesiones abiertas se cerraron.")
+
+
+@app.post("/usuarios/{usuario_id}/activo")
+def usuarios_activo(request: Request, usuario_id: int, activo: str = Form(""),
+                    conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    if usuario_id == request.state.usuario["id"] and not activo:
+        return volver_a("/usuarios", "No podés darte de baja a vos mismo.")
+    try:
+        acceso.activar(conn, usuario_id, bool(activo))
+    except acceso.ErrorDeAcceso as e:
+        return volver_a("/usuarios", f"No se pudo: {e}.")
+    return volver_a("/usuarios", "Listo." if activo else "Persona dada de baja. Ya no puede entrar.")

@@ -117,6 +117,42 @@ CREATE TABLE turnos (
 CREATE INDEX turnos_paciente ON turnos (paciente_id, estado);
 CREATE INDEX turnos_medico_periodo ON turnos USING gist (medico_id, periodo);
 
+-- Personas que entran al sistema. La clave nunca se guarda: sólo su huella.
+CREATE TABLE usuarios (
+    id                  serial PRIMARY KEY,
+    usuario             text NOT NULL UNIQUE CHECK (usuario = lower(usuario)),
+    nombre              text NOT NULL,
+    clave_hash          text NOT NULL,
+    rol                 text NOT NULL CHECK (rol IN ('recepcion', 'medico', 'administrador')),
+    -- Un usuario médico sólo ve la agenda de este médico.
+    medico_id           integer REFERENCES medicos,
+    activo              boolean NOT NULL DEFAULT true,
+    debe_cambiar_clave  boolean NOT NULL DEFAULT true,
+    intentos_fallidos   integer NOT NULL DEFAULT 0,
+    bloqueado_hasta     timestamptz,
+    ultimo_ingreso      timestamptz,
+    creado              timestamptz NOT NULL DEFAULT now(),
+    CHECK ((rol = 'medico') = (medico_id IS NOT NULL))
+);
+
+-- Sesiones abiertas. Se guarda la huella del código de la sesión, no el código.
+CREATE TABLE sesiones (
+    token_hash  text PRIMARY KEY,
+    usuario_id  integer NOT NULL REFERENCES usuarios ON DELETE CASCADE,
+    csrf        text NOT NULL,
+    creada      timestamptz NOT NULL DEFAULT now(),
+    ultimo_uso  timestamptz NOT NULL DEFAULT now(),
+    vence       timestamptz NOT NULL
+);
+
+-- Registro de intentos de ingreso, buenos y malos.
+CREATE TABLE accesos (
+    id       bigserial PRIMARY KEY,
+    usuario  text NOT NULL,
+    exito    boolean NOT NULL,
+    cuando   timestamptz NOT NULL DEFAULT now()
+);
+
 -- Historial de cada turno: quién hizo qué y cuándo. Sólo se agrega, nunca se edita.
 CREATE TABLE turnos_historial (
     id        bigserial PRIMARY KEY,
@@ -124,6 +160,9 @@ CREATE TABLE turnos_historial (
     cuando    timestamptz NOT NULL DEFAULT now(),
     actor     text NOT NULL CHECK (actor IN ('recepcion', 'medico', 'paciente', 'bot', 'sistema')),
     accion    text NOT NULL,
-    detalle   text
+    detalle   text,
+    -- Qué persona lo hizo. La pantalla lo informa en cada conexión.
+    usuario_id  integer REFERENCES usuarios
+                DEFAULT nullif(current_setting('agenda.usuario_id', true), '')::integer
 );
 CREATE INDEX turnos_historial_turno ON turnos_historial (turno_id, cuando);

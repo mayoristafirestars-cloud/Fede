@@ -79,7 +79,8 @@ if (campo && lista) {
     espera = setTimeout(async () => {
       mostrar("Buscando…");
       try {
-        const r = await fetch("/pacientes/buscar", { method: "POST", body: new URLSearchParams({ q }) });
+        const csrf = document.querySelector('meta[name="csrf"]').content;
+        const r = await fetch("/pacientes/buscar", { method: "POST", body: new URLSearchParams({ q, csrf }) });
         if (!r.ok) throw new Error();
         const pacientes = await r.json();
         if (!pacientes.length) {

@@ -16,24 +16,24 @@
   {% if t.estado == 'confirmado' %}
   <div class="acciones ficha-acciones">
     {% include "_acciones.html" %}
-    {% if t.asistencia == 'pendiente' %}
+    {% if t.asistencia == 'pendiente' and yo.rol != 'medico' %}
       {% if not t.paciente_confirmo_en %}
-      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
       {% endif %}
-      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
       {% if ya_empezo %}
-      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
       {% endif %}
     {% endif %}
   </div>
   {% endif %}
   {% if historial %}
   <ol class="ficha-historial">
-    {% for h in historial %}<li><span>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</span> {{ ACTORES[h.actor] }}: {{ h.accion }}</li>{% endfor %}
+    {% for h in historial %}<li><span>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</span> {{ h.persona or ACTORES[h.actor] }}: {{ h.accion }}</li>{% endfor %}
   </ol>
   {% endif %}
   <p class="ficha-pie">
-    {% if t.estado == 'confirmado' and t.asistencia == 'pendiente' %}<a class="boton texto" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>{% endif %}
-    <a class="boton texto" href="/turnos/{{ t.id }}">Ver todo y cancelar</a>
+    {% if t.estado == 'confirmado' and t.asistencia == 'pendiente' and yo.rol != 'medico' %}<a class="boton texto" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>{% endif %}
+    <a class="boton texto" href="/turnos/{{ t.id }}">{{ 'Ver todo' if yo.rol == 'medico' else 'Ver todo y cancelar' }}</a>
   </p>
 </div>

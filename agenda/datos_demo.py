@@ -13,8 +13,10 @@ from pathlib import Path
 
 import psycopg
 
+from . import acceso
 from .motor import ZONA
 
+CLAVE_DEMO = "agenda-demo-2026"
 URL = os.environ.get("AGENDA_DB_URL", "postgresql://agenda:agenda@localhost/agenda_dev")
 NOMBRES = ["Ana", "Luis", "Marta", "Jorge", "Sofía", "Pablo", "Lucía", "Diego", "Carla", "Hugo",
            "Elena", "Raúl", "Noelia", "Tomás", "Irene", "Bruno", "Olga", "Iván", "Rocío", "Omar"]  # fmt: skip
@@ -155,6 +157,15 @@ def cargar() -> None:
             datetime.combine(maniana, time(20), ZONA),
         ),
     )
+    # Tres usuarios de prueba, uno por rol. Sólo existen en esta base ficticia.
+    for usuario, nombre, rol, medico in [
+        ("admin", "Fede Administrador", "administrador", None),
+        ("recepcion", "Marta Recepción", "recepcion", None),
+        ("ferreyra", "Paula Ferreyra", "medico", medicos["Paula Ferreyra"]),
+    ]:
+        acceso.crear_usuario(conn, usuario=usuario, nombre=nombre, rol=rol, clave=CLAVE_DEMO,
+                             medico_id=medico, debe_cambiar_clave=False)  # fmt: skip
+    print(f"Usuarios de prueba: admin, recepcion y ferreyra. Clave de los tres: {CLAVE_DEMO}")
     total = conn.execute("SELECT count(*) FROM turnos").fetchone()[0]
     print(f"Centro ficticio cargado en «{base}»: 4 médicos, 160 pacientes, {total} turnos.")
 

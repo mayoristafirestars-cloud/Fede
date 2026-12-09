@@ -17,13 +17,13 @@
   {% if t.estado == 'confirmado' %}
   <div class="acciones grandes">
     {% include "_acciones.html" %}
-    {% if t.asistencia == 'pendiente' %}
+    {% if t.asistencia == 'pendiente' and yo.rol != 'medico' %}
       {% if not t.paciente_confirmo_en %}
-      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
       {% endif %}
-      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
       {% if ya_empezo %}
-      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
       {% endif %}
       <a class="boton chico" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>
     {% endif %}
@@ -31,8 +31,8 @@
   {% endif %}
 </div>
 
-{% if t.estado == 'confirmado' and t.asistencia not in ('en_consulta', 'atendido') %}
-<form method="post" action="/turnos/{{ t.id }}/cancelar" class="tarjeta fila">
+{% if t.estado == 'confirmado' and t.asistencia not in ('en_consulta', 'atendido') and yo.rol != 'medico' %}
+<form method="post" action="/turnos/{{ t.id }}/cancelar" class="tarjeta fila"><input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Cancelar el turno. Motivo
     <select name="motivo" required>
       <option value="">Elegir…</option>
@@ -49,7 +49,7 @@
   <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th></tr></thead>
   <tbody>
   {% for h in historial %}
-  <tr><td>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</td><td>{{ ACTORES[h.actor] }}</td><td>{{ h.accion|capitalize }}{% if h.detalle %}: {{ MOTIVOS.get(h.detalle, h.detalle)|replace('_', ' ') }}{% endif %}</td></tr>
+  <tr><td>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</td><td>{{ ACTORES[h.actor] }}{% if h.persona %} · {{ h.persona }}{% endif %}</td><td>{{ h.accion|capitalize }}{% if h.detalle %}: {{ MOTIVOS.get(h.detalle, h.detalle)|replace('_', ' ') }}{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

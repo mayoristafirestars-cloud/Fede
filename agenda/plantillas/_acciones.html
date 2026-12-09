@@ -1,11 +1,11 @@
-{% if t.siguiente %}
-<form method="post" action="/turnos/{{ t.id }}/estado">
+{% if t.siguiente and (yo.rol != 'medico' or t.asistencia != 'pendiente') %}
+<form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="volver" value="{{ aqui }}">
   <button class="boton primario chico" name="asistencia" value="{{ t.siguiente[0] }}">{{ t.siguiente[1] }}</button>
 </form>
 {% endif %}
-{% if t.anterior %}
-<form method="post" action="/turnos/{{ t.id }}/estado">
+{% if t.anterior and (yo.rol != 'medico' or t.asistencia in ('en_consulta', 'atendido')) %}
+<form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="volver" value="{{ aqui }}">
   <button class="boton chico texto" name="asistencia" value="{{ t.anterior }}">Deshacer</button>
 </form>
