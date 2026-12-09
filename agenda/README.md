@@ -27,6 +27,9 @@ se usa con datos ficticios. Es independiente del resto del repositorio.
   días extra. Nunca cancela turnos: los que quedan dentro de una licencia o
   fuera del horario se listan en «Turnos para revisar». No guarda el motivo
   de las licencias.
+- `respaldo.py`: copias de seguridad, siempre cifradas con `age`. El servidor
+  tiene sólo la clave pública (hace copias, no las puede abrir); la llave
+  privada la guarda el dueño del centro fuera del servidor.
 - `datos_demo.py`: carga un centro ficticio para probar la pantalla.
 - `tests/`: pruebas con datos ficticios contra un PostgreSQL real.
 - `capturas/`: capturas de la pantalla con datos ficticios.
@@ -52,3 +55,20 @@ termina en `_dev` o `_test`.
 `datos_demo` crea tres usuarios de prueba y muestra su clave. La sesión sólo
 viaja por conexión cifrada; `AGENDA_SIN_HTTPS=1` lo afloja para probar en la
 propia computadora y nunca debe usarse en el centro.
+
+## Copias de seguridad
+
+Hacen falta `age` y las herramientas de PostgreSQL (`pg_dump`, `pg_restore`).
+
+    age-keygen -o llave.txt        # una sola vez; guardar llave.txt FUERA del servidor
+    export AGENDA_RESPALDO_CLAVE=age1...        # la clave pública que mostró age-keygen
+    export AGENDA_RESPALDO_CARPETA=/ruta/respaldos
+    python -m agenda.respaldo crear             # una vez por día, programado
+    python -m agenda.respaldo probar ARCHIVO --llave llave.txt
+
+`crear` guarda todas las copias de los últimos 14 días y una por mes durante un
+año. `probar` restaura la copia en una base temporal, cuenta lo que trae y la
+borra: conviene hacerlo una vez por mes. `restaurar` sólo vuelca en una base
+vacía. Sin la llave privada las copias no se pueden abrir: hay que guardarla en
+dos lugares seguros. Las copias tienen que salir del servidor (a otro
+proveedor o a un disco del centro); eso se arma al elegir el alojamiento.

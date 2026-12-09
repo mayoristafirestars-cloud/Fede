@@ -13,3 +13,5 @@ data/csv_originales/
 .pytest_cache/
 backend/db/respaldos/
 respaldos/
+*.dump.age
+*.parcial
