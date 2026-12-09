@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block titulo %}Dar turno{% endblock %}
+{% block contenido %}
+<h1>Dar turno</h1>
+{% if not medicos or not tipos %}
+<div class="vacio"><h2>Falta configurar la agenda</h2><p>Hay que cargar al menos un médico y un tipo de consulta.</p></div>
+{% else %}
+<form method="get" action="/turnos/nuevo" class="tarjeta fila">
+  <label>Médico
+    <select name="medico">{% for m in medicos %}<option value="{{ m.id }}" {{ 'selected' if m.id == v.medico }}>{{ m.nombre }} · {{ m.especialidad }}</option>{% endfor %}</select>
+  </label>
+  <label>Tipo de consulta
+    <select name="tipo">{% for t in tipos %}<option value="{{ t.id }}" {{ 'selected' if t.id == v.tipo }}>{{ t.nombre }} · {{ t.duracion_min }} min</option>{% endfor %}</select>
+  </label>
+  <label>Fecha
+    <input type="date" name="fecha" value="{{ v.fecha.isoformat() }}" min="{{ hoy.isoformat() }}" required>
+  </label>
+  <button class="boton">Ver horarios</button>
+</form>
+
+<form method="post" action="/turnos" class="tarjeta" id="dar">
+  <input type="hidden" name="medico" value="{{ v.medico }}">
+  <input type="hidden" name="tipo" value="{{ v.tipo }}">
+  <input type="hidden" name="fecha" value="{{ v.fecha.isoformat() }}">
+  <input type="hidden" name="clave" value="{{ clave }}">
+
+  <fieldset>
+    <legend>1. Horario del {{ v.fecha|fecha_larga }}</legend>
+    {% if libres %}
+    <div class="horarios" role="radiogroup" aria-label="Horarios libres">
+      {% for h in libres %}
+      <label class="pastilla"><input type="radio" name="hora" value="{{ h.inicio|hhmm }}" {{ 'checked' if h.inicio|hhmm == v.hora and not v.sobreturno }}><span>{{ h.inicio|hhmm }}</span></label>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="nada">No quedan horarios libres ese día con este médico. <a href="/buscar?medico={{ v.medico }}&tipo={{ v.tipo }}&desde={{ v.fecha.isoformat() }}">Buscar el próximo libre</a></p>
+    {% endif %}
+    {% if v.campo == 'hora' %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ v.error }}</p>{% endif %}
+    <div class="sobre">
+      <label class="casilla"><input type="checkbox" name="sobreturno" value="1" {{ 'checked' if v.sobreturno }}> Es un sobreturno (va encima de un turno ya dado)</label>
+      <label>Hora del sobreturno <input type="time" name="hora_sobreturno" value="{{ v.hora_sobreturno or '' }}" step="300"></label>
+    </div>
+    {% if v.campo == 'hora_sobreturno' %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ v.error }}</p>{% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Paciente</legend>
+    <label>Buscar por apellido o teléfono
+      <input type="search" id="buscar-paciente" autocomplete="off" placeholder="Ej.: Gómez">
+    </label>
+    <div id="resultados" class="resultados" aria-live="polite">
+      {% if paciente %}
+      <label class="pastilla ancha"><input type="radio" name="paciente_id" value="{{ paciente.id }}" checked><span>{{ paciente.apellido }}, {{ paciente.nombre }} · {{ paciente.telefono }}</span></label>
+      {% endif %}
+    </div>
+    {% if v.campo == 'paciente' %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ v.error }}</p>{% endif %}
+    {% if v.doble %}
+    <div class="error" role="alert">
+      <p><span aria-hidden="true">⚠</span> {{ v.error }}</p>
+      <label class="casilla"><input type="checkbox" name="igual" value="1"> Dar este turno igual</label>
+    </div>
+    {% endif %}
+    <details {{ 'open' if v.nombre or v.apellido or v.telefono }}>
+      <summary>Paciente nuevo</summary>
+      <div class="fila">
+        <label>Nombre <input name="nombre" value="{{ v.nombre or '' }}" autocomplete="off"></label>
+        <label>Apellido <input name="apellido" value="{{ v.apellido or '' }}" autocomplete="off"></label>
+        <label>Teléfono (WhatsApp) <input name="telefono" value="{{ v.telefono or '' }}" inputmode="tel" autocomplete="off" placeholder="+54 9 351 555 0100"></label>
+      </div>
+      {% if v.campo == 'telefono' %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ v.error }}</p>{% endif %}
+    </details>
+  </fieldset>
+  <p class="pie"><button class="boton primario">Dar el turno</button> <a href="/?fecha={{ v.fecha.isoformat() }}">Volver sin guardar</a></p>
+</form>
+{% endif %}
+{% endblock %}

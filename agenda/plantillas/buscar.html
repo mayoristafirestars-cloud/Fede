@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Buscar horario{% endblock %}
+{% block contenido %}
+<h1>Buscar el próximo horario libre</h1>
+<form method="get" class="tarjeta fila">
+  <label>Médico
+    <select name="medico"><option value="">Cualquiera</option>{% for m in medicos %}<option value="{{ m.id }}" {{ 'selected' if m.id == medico }}>{{ m.nombre }} · {{ m.especialidad }}</option>{% endfor %}</select>
+  </label>
+  <label>Tipo de consulta
+    <select name="tipo">{% for t in tipos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tipo }}>{{ t.nombre }} · {{ t.duracion_min }} min</option>{% endfor %}</select>
+  </label>
+  <label>Desde <input type="date" name="desde" value="{{ desde.isoformat() }}" min="{{ hoy.isoformat() }}" required></label>
+  <button class="boton primario">Buscar</button>
+</form>
+<p class="saltos">Saltar a:
+  {% for texto, f in [('+1 semana', mas_1s), ('+1 mes', mas_1m), ('+3 meses', mas_3m)] %}
+  <a class="boton chico" href="/buscar?medico={{ medico or '' }}&tipo={{ tipo or '' }}&desde={{ f.isoformat() }}">{{ texto }}</a>
+  {% endfor %}
+</p>
+{% if resultados %}
+<table class="lista">
+  <thead><tr><th>Día</th><th>Hora</th><th>Médico</th><th><span class="oculto">Acción</span></th></tr></thead>
+  <tbody>
+  {% for r in resultados %}
+  <tr>
+    <td>{{ r.inicio|fecha_larga|capitalize }}</td>
+    <td class="hora">{{ r.inicio|hhmm }}</td>
+    <td>{{ r.medico.nombre }} · {{ r.medico.especialidad }}</td>
+    <td class="acciones"><a class="boton primario chico" href="/turnos/nuevo?medico={{ r.medico.id }}&tipo={{ tipo }}&fecha={{ r.inicio|iso }}&hora={{ r.inicio|hhmm }}">Dar este</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="vacio"><h2>No hay horarios libres en los próximos cuatro meses</h2><p>Probá con otro médico o con otro tipo de consulta.</p></div>
+{% endif %}
+{% endblock %}

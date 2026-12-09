@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Agenda{% endblock %}</title>
+<link rel="stylesheet" href="/estatico/agenda.css">
+{% block cabeza %}{% endblock %}
+</head>
+<body>
+<header class="barra">
+  <a class="marca" href="/">Agenda</a>
+  <nav aria-label="Secciones">
+    <a href="/" data-tecla="t">Hoy</a>
+    <a href="/buscar" data-tecla="b">Buscar horario</a>
+    <a class="boton primario" href="/turnos/nuevo{% if fecha %}?fecha={{ fecha.isoformat() }}{% endif %}" data-tecla="n">Dar turno</a>
+  </nav>
+</header>
+<main>
+{% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
+{% block contenido %}{% endblock %}
+</main>
+<script src="/estatico/agenda.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,610 @@
+"""Pantalla de recepción de la agenda.
+
+Todo cambio pasa por el motor: esta capa sólo arma las pantallas. Todavía no
+tiene inicio de sesión, así que sólo debe usarse con datos ficticios.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from urllib.parse import urlencode
+
+import psycopg
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from psycopg.rows import dict_row
+
+from . import motor
+from .motor import ZONA
+
+AQUI = Path(__file__).parent
+URL = os.environ.get("AGENDA_DB_URL", "postgresql://agenda:agenda@localhost/agenda_dev")
+
+app = FastAPI(title="Agenda", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/estatico", StaticFiles(directory=AQUI / "estatico"), name="estatico")
+plantillas = Jinja2Templates(directory=AQUI / "plantillas")
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]  # fmt: skip
+PX_POR_MINUTO = 2
+
+# Cómo se muestra cada estado: texto, símbolo y clase de color. Nunca sólo color.
+ESTADOS = {
+    "reservando": ("Reservando por WhatsApp", "…"),
+    "reservado": ("Reservado", "○"),
+    "confirmado": ("Confirmó que viene", "✓"),
+    "en_sala": ("En sala", "◆"),
+    "en_consulta": ("En consulta", "▶"),
+    "atendido": ("Atendido", "●"),
+    "ausente_con_aviso": ("Ausente con aviso", "✕"),
+    "ausente_sin_aviso": ("Ausente sin aviso", "✕"),
+    "cancelado": ("Cancelado", "—"),
+    "vencido": ("Reserva vencida", "—"),
+}
+# Paso siguiente con un clic, y a qué estado vuelve "Deshacer".
+SIGUIENTE = {
+    "pendiente": ("en_sala", "Llegó"),
+    "en_sala": ("en_consulta", "Pasa a consulta"),
+    "en_consulta": ("atendido", "Atendido"),
+}
+ANTERIOR = {
+    "en_sala": "pendiente",
+    "en_consulta": "en_sala",
+    "atendido": "en_consulta",
+    "ausente_con_aviso": "pendiente",
+    "ausente_sin_aviso": "pendiente",
+}
+MOTIVOS = {
+    "paciente": "Lo pidió el paciente",
+    "medico": "El médico no atiende",
+    "centro": "Decisión del centro",
+    "error_de_carga": "Se cargó por error",
+    "reprogramado": "Se pasó a otro horario",
+}
+ACTORES = {
+    "recepcion": "Recepción",
+    "medico": "Médico",
+    "paciente": "Paciente",
+    "bot": "WhatsApp",
+    "sistema": "Sistema",
+}
+
+
+def base():
+    conn = psycopg.connect(URL, autocommit=True, row_factory=dict_row)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def hoy() -> date:
+    return datetime.now(ZONA).date()
+
+
+def fecha_larga(d: date | datetime) -> str:
+    if isinstance(d, datetime):
+        d = d.astimezone(ZONA).date()
+    return f"{DIAS[d.isoweekday() - 1]} {d.day} de {MESES[d.month - 1]} de {d.year}"
+
+
+def hhmm(momento: datetime | time | None) -> str:
+    if momento is None:
+        return ""
+    if isinstance(momento, datetime):
+        momento = momento.astimezone(ZONA)
+    return momento.strftime("%H:%M")
+
+
+plantillas.env.filters["hhmm"] = hhmm
+plantillas.env.filters["fecha_larga"] = fecha_larga
+plantillas.env.filters["ddmm"] = lambda m: m.astimezone(ZONA).strftime("%d/%m")
+plantillas.env.filters["iso"] = lambda m: m.astimezone(ZONA).date().isoformat()
+plantillas.env.globals.update(ESTADOS=ESTADOS, MOTIVOS=MOTIVOS, ACTORES=ACTORES)
+
+
+def leer_fecha(texto: str | None) -> date:
+    try:
+        return date.fromisoformat(texto) if texto else hoy()
+    except ValueError:
+        return hoy()
+
+
+def volver_a(destino: str | None, aviso: str | None = None) -> RedirectResponse:
+    """Redirige a una dirección propia, nunca a un sitio externo."""
+    if not destino or not destino.startswith("/") or destino.startswith("//"):
+        destino = "/"
+    if aviso:
+        destino += ("&" if "?" in destino else "?") + urlencode({"aviso": aviso})
+    return RedirectResponse(destino, status_code=303)
+
+
+def estado_visible(t: dict) -> str:
+    if t["estado"] == "temporal":
+        return "reservando"
+    if t["estado"] != "confirmado":
+        return t["estado"]
+    if t["asistencia"] == "pendiente":
+        return "confirmado" if t["paciente_confirmo_en"] else "reservado"
+    return t["asistencia"]
+
+
+def completar(t: dict, ahora: datetime) -> dict:
+    """Agrega a un turno lo que la pantalla necesita para mostrarlo."""
+    clave = estado_visible(t)
+    t["estado_clave"] = clave
+    t["fecha_texto"] = fecha_larga(t["inicio"])
+    t["estado_texto"], t["estado_simbolo"] = ESTADOS[clave]
+    vigente = t["estado"] == "confirmado"
+    t["siguiente"] = SIGUIENTE.get(t["asistencia"]) if vigente else None
+    if t["siguiente"] and t["inicio"].astimezone(ZONA).date() != ahora.astimezone(ZONA).date():
+        t["siguiente"] = None
+    t["anterior"] = ANTERIOR.get(t["asistencia"]) if vigente else None
+    t["espera_min"] = None
+    if clave == "en_sala" and t["llego_en"]:
+        t["espera_min"] = max(0, int((ahora - t["llego_en"]).total_seconds() // 60))
+        t["espera_clase"] = (
+            "bien" if t["espera_min"] < 15 else "demora" if t["espera_min"] < 30 else "mucha"
+        )
+    return t
+
+
+_TURNO_SQL = """
+    SELECT t.id, t.medico_id, t.sede_id, t.tipo_consulta_id, t.paciente_id, t.estado,
+           t.asistencia, t.sobreturno, t.origen, t.llego_en, t.inicio_consulta_en,
+           t.fin_consulta_en, t.paciente_confirmo_en, t.motivo_cancelacion,
+           lower(t.periodo) AS inicio, upper(t.periodo) AS fin,
+           p.nombre AS paciente_nombre, p.apellido AS paciente_apellido, p.telefono,
+           m.nombre AS medico, tc.nombre AS tipo, tc.duracion_min, s.nombre AS sede
+    FROM turnos t
+    JOIN pacientes p ON p.id = t.paciente_id
+    JOIN medicos m ON m.id = t.medico_id
+    JOIN tipos_consulta tc ON tc.id = t.tipo_consulta_id
+    JOIN sedes s ON s.id = t.sede_id
+"""
+
+
+def limites(d: date) -> tuple[datetime, datetime]:
+    inicio = datetime.combine(d, time.min, ZONA)
+    return inicio, inicio + timedelta(days=1)
+
+
+def datos_del_dia(conn: psycopg.Connection, d: date) -> dict:
+    """Médicos que atienden ese día, con sus franjas, bloqueos, turnos y huecos."""
+    motor.vencer_reservas(conn)
+    a, b = limites(d)
+    ahora = datetime.now(ZONA)
+    turnos = conn.execute(
+        _TURNO_SQL
+        + """WHERE t.periodo && tstzrange(%s, %s) AND t.estado IN ('temporal', 'confirmado')
+             ORDER BY lower(t.periodo), t.sobreturno, t.id""",
+        (a, b),
+    ).fetchall()
+    franjas = conn.execute(
+        """SELECT medico_id, hora_desde, hora_hasta FROM horarios
+           WHERE dia_semana = %(dia)s AND vigente_desde <= %(f)s
+             AND (vigente_hasta IS NULL OR vigente_hasta >= %(f)s)
+           UNION ALL
+           SELECT medico_id, hora_desde, hora_hasta FROM excepciones_horario WHERE fecha = %(f)s
+           ORDER BY hora_desde""",
+        {"dia": d.isoweekday(), "f": d},
+    ).fetchall()
+    bloqueos = conn.execute(
+        """SELECT medico_id, lower(periodo) AS inicio, upper(periodo) AS fin FROM bloqueos
+           WHERE periodo && tstzrange(%s, %s)""",
+        (a, b),
+    ).fetchall()
+    ids = sorted({f["medico_id"] for f in franjas} | {t["medico_id"] for t in turnos})
+    medicos = conn.execute(
+        "SELECT id, nombre, especialidad, sobreturnos_por_dia FROM medicos "
+        "WHERE id = ANY(%s) ORDER BY nombre",
+        (ids,),
+    ).fetchall()
+    paso = conn.execute(
+        "SELECT duracion_min + reposicion_min AS paso FROM tipos_consulta ORDER BY id LIMIT 1"
+    ).fetchone()
+    paso = timedelta(minutes=paso["paso"] if paso else 30)
+
+    for t in turnos:
+        completar(t, ahora)
+    for m in medicos:
+        m["turnos"] = [t for t in turnos if t["medico_id"] == m["id"]]
+        m["franjas"] = [
+            (datetime.combine(d, f["hora_desde"], ZONA), datetime.combine(d, f["hora_hasta"], ZONA))
+            for f in franjas
+            if f["medico_id"] == m["id"]
+        ]
+        m["bloqueos"] = [
+            (max(x["inicio"], a), min(x["fin"], b)) for x in bloqueos if x["medico_id"] == m["id"]
+        ]
+        m["sobreturnos"] = sum(1 for t in m["turnos"] if t["sobreturno"])
+        ocupado = sorted(
+            [(t["inicio"], t["fin"]) for t in m["turnos"] if not t["sobreturno"]] + m["bloqueos"]
+        )
+        m["huecos"] = []
+        if d >= hoy():
+            for desde, hasta in m["franjas"]:
+                t0 = desde
+                while t0 + paso <= hasta:
+                    choque = next((o for o in ocupado if o[0] < t0 + paso and t0 < o[1]), None)
+                    if choque:
+                        t0 = max(choque[1], t0 + timedelta(minutes=5))
+                        continue
+                    m["huecos"].append((t0, t0 + paso))
+                    t0 += paso
+    return {"medicos": medicos, "turnos": turnos, "ahora": ahora}
+
+
+def armar_grilla(datos: dict, d: date) -> dict:
+    """Calcula posiciones en pantalla. Los sobreturnos van al lado, nunca encima."""
+    momentos = [x for m in datos["medicos"] for f in m["franjas"] for x in f]
+    momentos += [x for t in datos["turnos"] for x in (t["inicio"], t["fin"])]
+    a, b = limites(d)
+    primero = max(min(momentos), a).astimezone(ZONA).replace(minute=0)
+    ultimo = min(max(momentos), b - timedelta(minutes=1)).astimezone(ZONA)
+    ultimo = (ultimo + timedelta(minutes=59)).replace(minute=0)
+    if ultimo <= primero:
+        ultimo = primero + timedelta(hours=1)
+
+    def y(momento: datetime) -> int:
+        return int((momento - primero).total_seconds() // 60) * PX_POR_MINUTO
+
+    def caja(desde: datetime, hasta: datetime) -> dict:
+        desde, hasta = max(desde, primero), min(hasta, ultimo)
+        return {"top": y(desde), "alto": max(y(hasta) - y(desde), 0)}
+
+    for m in datos["medicos"]:
+        carriles: list[datetime] = []  # hasta cuándo está ocupado cada carril
+        for t in m["turnos"]:
+            n = next((i for i, fin in enumerate(carriles) if fin <= t["inicio"]), len(carriles))
+            if n == len(carriles):
+                carriles.append(t["fin"])
+            else:
+                carriles[n] = t["fin"]
+            t["carril"] = n
+            t.update(caja(t["inicio"], t["fin"]))
+        # Cada turno se angosta sólo si comparte horario con otro.
+        for t in m["turnos"]:
+            juntos = [o for o in m["turnos"] if o["inicio"] < t["fin"] and t["inicio"] < o["fin"]]
+            t["carriles"] = 1 + max(o["carril"] for o in juntos)
+        m["cajas_franjas"] = [caja(*f) for f in m["franjas"]]
+        m["cajas_bloqueos"] = [caja(*x) for x in m["bloqueos"]]
+        m["cajas_huecos"] = [{"inicio": h[0], **caja(*h)} for h in m["huecos"]]
+    horas = []
+    h = primero
+    while h < ultimo:
+        horas.append({"texto": hhmm(h), "top": y(h)})
+        h += timedelta(hours=1)
+    linea = y(datos["ahora"]) if primero <= datos["ahora"] < ultimo and d == hoy() else None
+    return {"horas": horas, "alto": y(ultimo), "linea_ahora": linea}
+
+
+@app.get("/", response_class=HTMLResponse)
+def dia(request: Request, fecha: str | None = None, vista: str = "grilla", aviso: str = "",
+        conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    d = leer_fecha(fecha)
+    vista = vista if vista in ("grilla", "lista") else "grilla"
+    datos = datos_del_dia(conn, d)
+    grilla = armar_grilla(datos, d) if datos["medicos"] else None
+    en_sala = [t for t in datos["turnos"] if t["estado_clave"] == "en_sala"]
+    return plantillas.TemplateResponse(
+        request,
+        "dia.html",
+        {
+            "fecha": d,
+            "hoy": hoy(),
+            "ayer": d - timedelta(days=1),
+            "maniana": d + timedelta(days=1),
+            "vista": vista,
+            "aviso": aviso,
+            "grilla": grilla,
+            "en_sala": len(en_sala),
+            "aqui": f"/?fecha={d.isoformat()}&vista={vista}",
+            **datos,
+        },
+    )
+
+
+def sede_para(conn: psycopg.Connection, medico_id: int, inicio: datetime) -> int | None:
+    """La sede donde el médico atiende en ese momento."""
+    local = inicio.astimezone(ZONA)
+    fila = conn.execute(
+        """SELECT sede_id FROM horarios
+           WHERE medico_id = %(m)s AND dia_semana = %(dia)s AND hora_desde <= %(h)s
+             AND hora_hasta > %(h)s AND vigente_desde <= %(f)s
+             AND (vigente_hasta IS NULL OR vigente_hasta >= %(f)s)
+           UNION ALL
+           SELECT sede_id FROM excepciones_horario
+           WHERE medico_id = %(m)s AND fecha = %(f)s AND hora_desde <= %(h)s AND hora_hasta > %(h)s
+           LIMIT 1""",
+        {"m": medico_id, "dia": local.isoweekday(), "h": local.time(), "f": local.date()},
+    ).fetchone()
+    return fila["sede_id"] if fila else None
+
+
+def opciones(conn: psycopg.Connection) -> dict:
+    return {
+        "medicos": conn.execute(
+            "SELECT id, nombre, especialidad FROM medicos WHERE activo ORDER BY nombre"
+        ).fetchall(),
+        "tipos": conn.execute(
+            "SELECT id, nombre, duracion_min FROM tipos_consulta ORDER BY id"
+        ).fetchall(),
+    }
+
+
+def entero(valor: str | None) -> int | None:
+    return int(valor) if valor and valor.isdigit() else None
+
+
+def pantalla_nuevo(request: Request, conn: psycopg.Connection, v: dict, estado: int = 200):
+    """Formulario para dar un turno. `v` son los valores elegidos hasta ahora."""
+    op = opciones(conn)
+    medico = v.get("medico") or (op["medicos"][0]["id"] if op["medicos"] else None)
+    tipo = v.get("tipo") or (op["tipos"][0]["id"] if op["tipos"] else None)
+    d = v.get("fecha") or hoy()
+    libres = []
+    if medico and tipo:
+        libres = motor.horarios_disponibles(
+            conn, medico_id=medico, tipo_consulta_id=tipo, desde=d, hasta=d,
+            incluir_hora_pasada=True,
+        )  # fmt: skip
+    paciente = None
+    if v.get("paciente_id"):
+        paciente = conn.execute(
+            "SELECT id, nombre, apellido, telefono FROM pacientes WHERE id = %s",
+            (v["paciente_id"],),
+        ).fetchone()
+    return plantillas.TemplateResponse(
+        request,
+        "nuevo.html",
+        {**op, "v": {**v, "medico": medico, "tipo": tipo, "fecha": d}, "libres": libres,
+         "paciente": paciente, "hoy": hoy(), "clave": v.get("clave") or uuid.uuid4().hex},
+        status_code=estado,
+    )  # fmt: skip
+
+
+@app.get("/turnos/nuevo", response_class=HTMLResponse)
+def nuevo(request: Request, medico: str | None = None, tipo: str | None = None,
+          fecha: str | None = None, hora: str = "",
+          conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    v = {"medico": entero(medico), "tipo": entero(tipo), "fecha": leer_fecha(fecha), "hora": hora}
+    return pantalla_nuevo(request, conn, v)
+
+
+def limpiar_telefono(texto: str) -> str | None:
+    limpio = re.sub(r"[\s\-().]", "", texto)
+    return limpio if re.fullmatch(r"\+?\d{8,15}", limpio) else None
+
+
+@app.post("/turnos")
+def crear(request: Request, medico: int = Form(), tipo: int = Form(), fecha: str = Form(),
+          hora: str = Form(""), hora_sobreturno: str = Form(""), sobreturno: str = Form(""),
+          paciente_id: str = Form(""), nombre: str = Form(""), apellido: str = Form(""),
+          telefono: str = Form(""), igual: str = Form(""), clave: str = Form(),
+          conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    es_sobreturno = bool(sobreturno)
+    v = {
+        "medico": medico, "tipo": tipo, "fecha": leer_fecha(fecha), "hora": hora,
+        "hora_sobreturno": hora_sobreturno, "sobreturno": es_sobreturno,
+        "paciente_id": entero(paciente_id), "nombre": nombre.strip(),
+        "apellido": apellido.strip(), "telefono": telefono.strip(), "clave": clave,
+    }  # fmt: skip
+
+    def error(mensaje: str, campo: str, **extra):
+        return pantalla_nuevo(request, conn, {**v, "error": mensaje, "campo": campo, **extra}, 422)
+
+    elegida = hora_sobreturno if es_sobreturno else hora
+    try:
+        inicio = datetime.combine(v["fecha"], time.fromisoformat(elegida), ZONA)
+    except ValueError:
+        if es_sobreturno:
+            return error("Escribí la hora del sobreturno.", "hora_sobreturno")
+        return error("Elegí un horario de la lista.", "hora")
+    sede = sede_para(conn, medico, inicio)
+    if sede is None:
+        return error("El médico no atiende a esa hora.", "hora_sobreturno" if es_sobreturno else "hora")
+
+    pid = v["paciente_id"]
+    if pid is None:
+        tel = limpiar_telefono(v["telefono"])
+        if not v["nombre"] or not v["apellido"]:
+            return error("Buscá al paciente o completá nombre y apellido.", "paciente")
+        if tel is None:
+            return error("El teléfono tiene que tener entre 8 y 15 números.", "telefono")
+        existente = conn.execute(
+            "SELECT id, nombre, apellido FROM pacientes WHERE telefono = %s", (tel,)
+        ).fetchone()
+        if existente:
+            return error(
+                f"Ese teléfono ya está cargado a nombre de {existente['apellido']}, "
+                f"{existente['nombre']}. Quedó elegido: revisá y volvé a guardar.",
+                "paciente", paciente_id=existente["id"],
+            )  # fmt: skip
+    elif not igual:
+        otros = motor.otros_turnos_del_dia(conn, paciente_id=pid, fecha=v["fecha"])
+        if otros:
+            horas = ", ".join(hhmm(o.inicio) for o in otros)
+            return error(f"Este paciente ya tiene turno ese día a las {horas}.", "doble", doble=True)
+
+    try:
+        with conn.transaction():
+            if pid is None:
+                pid = conn.execute(
+                    "INSERT INTO pacientes (telefono, nombre, apellido) VALUES (%s, %s, %s) "
+                    "RETURNING id",
+                    (tel, v["nombre"], v["apellido"]),
+                ).fetchone()["id"]
+            motor.dar_turno(
+                conn, medico_id=medico, sede_id=sede, tipo_consulta_id=tipo, paciente_id=pid,
+                inicio=inicio, clave=clave, sobreturno=es_sobreturno,
+            )  # fmt: skip
+    except motor.ErrorDeAgenda as e:
+        return error(f"{e}.", "hora_sobreturno" if es_sobreturno else "hora")
+    return volver_a(f"/?fecha={v['fecha'].isoformat()}", f"Turno dado a las {hhmm(inicio)}.")
+
+
+@app.post("/pacientes/buscar")
+def buscar_pacientes(q: str = Form(""), conn: psycopg.Connection = Depends(base)):
+    """Busca por apellido, nombre o teléfono. Va por POST para que el texto no quede en la URL."""
+    q = q.strip()
+    if len(q) < 2:
+        return JSONResponse([])
+    filas = conn.execute(
+        """SELECT id, nombre, apellido, telefono FROM pacientes
+           WHERE apellido ILIKE %(p)s OR nombre ILIKE %(p)s OR telefono LIKE %(t)s
+           ORDER BY apellido, nombre LIMIT 8""",
+        {"p": q.replace("%", "") + "%", "t": "%" + re.sub(r"\D", "", q) + "%" if re.search(r"\d{3}", q) else ""},
+    ).fetchall()
+    return JSONResponse(filas)
+
+
+def buscar_turno(conn: psycopg.Connection, turno_id: int) -> dict | None:
+    t = conn.execute(_TURNO_SQL + "WHERE t.id = %s", (turno_id,)).fetchone()
+    return completar(t, datetime.now(ZONA)) if t else None
+
+
+def no_existe(request: Request):
+    return plantillas.TemplateResponse(request, "no_existe.html", {}, status_code=404)
+
+
+@app.get("/turnos/{turno_id}", response_class=HTMLResponse)
+def ver_turno(request: Request, turno_id: int, aviso: str = "",
+              conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    t = buscar_turno(conn, turno_id)
+    if t is None:
+        return no_existe(request)
+    ahora = datetime.now(ZONA)
+    return plantillas.TemplateResponse(
+        request,
+        "turno.html",
+        {
+            "t": t,
+            "historial": motor.historial(conn, turno_id),
+            "aviso": aviso,
+            "ya_empezo": ahora >= t["inicio"],
+            "es_hoy": t["inicio"].astimezone(ZONA).date() == ahora.date(),
+            "aqui": f"/turnos/{turno_id}",
+            "dia": f"/?fecha={t['inicio'].astimezone(ZONA).date().isoformat()}",
+        },
+    )
+
+
+@app.post("/turnos/{turno_id}/estado")
+def cambiar_estado(turno_id: int, asistencia: str = Form(), volver: str = Form("/"),
+                   conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        motor.marcar(conn, turno_id, asistencia, actor="recepcion")
+    except motor.ErrorDeAgenda as e:
+        return volver_a(volver, f"No se pudo: {e}.")
+    return volver_a(volver)
+
+
+@app.post("/turnos/{turno_id}/confirmo")
+def confirmo(turno_id: int, volver: str = Form("/"), conn: psycopg.Connection = Depends(base)):
+    try:
+        motor.paciente_confirmo(conn, turno_id, actor="recepcion")
+    except motor.ErrorDeAgenda as e:
+        return volver_a(volver, f"No se pudo: {e}.")
+    return volver_a(volver)
+
+
+@app.post("/turnos/{turno_id}/cancelar")
+def cancelar(turno_id: int, motivo: str = Form(""), conn: psycopg.Connection = Depends(base)):
+    try:
+        t = motor.cancelar(conn, turno_id, motivo=motivo or None, actor="recepcion")
+    except motor.ErrorDeAgenda as e:
+        return volver_a(f"/turnos/{turno_id}", f"No se pudo cancelar: {e}.")
+    return volver_a(f"/?fecha={t.inicio.astimezone(ZONA).date().isoformat()}", "Turno cancelado.")
+
+
+@app.get("/turnos/{turno_id}/mover", response_class=HTMLResponse)
+def mover_form(request: Request, turno_id: int, fecha: str | None = None, aviso: str = "",
+               conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    t = buscar_turno(conn, turno_id)
+    if t is None:
+        return no_existe(request)
+    d = leer_fecha(fecha) if fecha else t["inicio"].astimezone(ZONA).date()
+    libres = motor.horarios_disponibles(
+        conn, medico_id=t["medico_id"], tipo_consulta_id=t["tipo_consulta_id"], desde=d, hasta=d,
+        incluir_hora_pasada=True,
+    )  # fmt: skip
+    return plantillas.TemplateResponse(
+        request,
+        "mover.html",
+        {"t": t, "fecha": d, "libres": libres, "aviso": aviso, "hoy": hoy(),
+         "clave": uuid.uuid4().hex},
+    )  # fmt: skip
+
+
+@app.post("/turnos/{turno_id}/mover")
+def mover(turno_id: int, fecha: str = Form(), hora: str = Form(""), clave: str = Form(),
+          conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    d = leer_fecha(fecha)
+    aqui = f"/turnos/{turno_id}/mover?fecha={d.isoformat()}"
+    try:
+        inicio = datetime.combine(d, time.fromisoformat(hora), ZONA)
+    except ValueError:
+        return volver_a(aqui, "Elegí un horario de la lista.")
+    try:
+        sede = sede_para(conn, buscar_turno(conn, turno_id)["medico_id"], inicio)
+        nuevo = motor.reprogramar(
+            conn, turno_id, nuevo_inicio=inicio, clave=clave, sede_id=sede, actor="recepcion"
+        )
+    except (motor.ErrorDeAgenda, TypeError) as e:
+        return volver_a(aqui, f"No se pudo cambiar: {e}.")
+    return volver_a(f"/turnos/{nuevo.id}", f"Turno pasado al {d.strftime('%d/%m')} a las {hora}.")
+
+
+@app.get("/buscar", response_class=HTMLResponse)
+def buscar(request: Request, medico: str | None = None, tipo: str | None = None,
+           desde: str | None = None, conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    op = opciones(conn)
+    d = max(leer_fecha(desde), hoy())
+    tipo_id = entero(tipo) or (op["tipos"][0]["id"] if op["tipos"] else None)
+    medico_id = entero(medico)
+    resultados = []
+    if tipo_id:
+        for m in op["medicos"]:
+            if medico_id in (None, m["id"]):
+                for h in motor.proximos_horarios(
+                    conn, medico_id=m["id"], tipo_consulta_id=tipo_id, desde=d, cantidad=10
+                ):
+                    resultados.append({"medico": m, "inicio": h.inicio})
+    resultados.sort(key=lambda r: r["inicio"])
+    return plantillas.TemplateResponse(
+        request,
+        "buscar.html",
+        {**op, "medico": medico_id, "tipo": tipo_id, "desde": d, "hoy": hoy(),
+         "resultados": resultados[:12], "mas_1s": d + timedelta(weeks=1),
+         "mas_1m": d + timedelta(days=30), "mas_3m": d + timedelta(days=91)},
+    )  # fmt: skip
+
+
+@app.exception_handler(psycopg.OperationalError)
+def sin_base(request: Request, _: Exception):
+    return plantillas.TemplateResponse(
+        request,
+        "error.html",
+        {"titulo": "No se pudo abrir la agenda",
+         "detalle": "No hay conexión con la base de datos. Ningún cambio se guardó."},
+        status_code=503,
+    )  # fmt: skip
+
+
+@app.exception_handler(Exception)
+def error_inesperado(request: Request, _: Exception):
+    return plantillas.TemplateResponse(
+        request,
+        "error.html",
+        {"titulo": "Algo falló al armar esta pantalla",
+         "detalle": "El último cambio no se guardó. Si se repite, avisá a quien mantiene el sistema."},
+        status_code=500,
+    )  # fmt: skip

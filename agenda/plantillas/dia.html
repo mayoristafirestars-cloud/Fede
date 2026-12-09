@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block titulo %}Agenda · {{ fecha.strftime('%d/%m') }}{% endblock %}
+{% block cabeza %}{% if vista == 'lista' and fecha == hoy %}<meta http-equiv="refresh" content="60">{% endif %}{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>{{ fecha|fecha_larga|capitalize }}{% if fecha == hoy %} <span class="hoy">hoy</span>{% endif %}</h1>
+    <p class="resumen">
+      {% if turnos %}{{ turnos|length }} turno{{ 's' if turnos|length != 1 }}{% if en_sala %} · <strong>{{ en_sala }} en sala</strong>{% endif %}{% else %}Sin turnos{% endif %}
+    </p>
+  </div>
+  <div class="controles">
+    <a class="boton" href="/?fecha={{ ayer.isoformat() }}&vista={{ vista }}" data-tecla="ArrowLeft" aria-label="Día anterior">‹</a>
+    <form method="get" action="/" class="ir-a">
+      <input type="hidden" name="vista" value="{{ vista }}">
+      <label class="oculto" for="fecha">Ir a la fecha</label>
+      <input type="date" id="fecha" name="fecha" value="{{ fecha.isoformat() }}" required>
+      <button class="boton">Ir</button>
+    </form>
+    <a class="boton" href="/?fecha={{ maniana.isoformat() }}&vista={{ vista }}" data-tecla="ArrowRight" aria-label="Día siguiente">›</a>
+    <span class="pestanias" role="group" aria-label="Vista">
+      <a href="/?fecha={{ fecha.isoformat() }}&vista=grilla" data-tecla="g" {% if vista == 'grilla' %}aria-current="page"{% endif %}>Grilla</a>
+      <a href="/?fecha={{ fecha.isoformat() }}&vista=lista" data-tecla="l" {% if vista == 'lista' %}aria-current="page"{% endif %}>Lista</a>
+    </span>
+  </div>
+</div>
+
+{% if not medicos %}
+<div class="vacio">
+  <h2>Nadie atiende este día</h2>
+  <p>No hay médicos con horario ni turnos cargados para el {{ fecha.strftime('%d/%m/%Y') }}.</p>
+  <p><a class="boton primario" href="/buscar">Buscar el próximo horario libre</a></p>
+</div>
+
+{% elif vista == 'lista' %}
+{% if not turnos %}
+<div class="vacio">
+  <h2>Todavía no hay turnos para este día</h2>
+  <p>Atiende{{ 'n' if medicos|length > 1 }}: {% for m in medicos %}{{ m.nombre }}{{ ', ' if not loop.last }}{% endfor %}.</p>
+  <p><a class="boton primario" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}">Dar el primer turno</a></p>
+</div>
+{% else %}
+<table class="lista">
+  <thead><tr><th>Hora</th><th>Paciente</th><th>Médico</th><th>Tipo</th><th>Estado</th><th>Llegó</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for t in turnos %}
+    <tr class="f-{{ t.estado_clave }}">
+      <td class="hora">{{ t.inicio|hhmm }}</td>
+      <td><a href="/turnos/{{ t.id }}">{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</a></td>
+      <td>{{ t.medico }}</td>
+      <td>{{ t.tipo }}</td>
+      <td>{% include "_estado.html" %}</td>
+      <td>{{ t.llego_en|hhmm }}</td>
+      <td class="acciones">{% include "_acciones.html" %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% else %}
+<div class="grilla" style="--columnas: {{ medicos|length }}">
+  <div class="g-cabecera">
+    <div class="g-esquina"></div>
+    {% for m in medicos %}
+    <div class="g-medico">
+      <strong>{{ m.nombre }}</strong>
+      <span>{{ m.especialidad }} · {{ m.turnos|length }} turno{{ 's' if m.turnos|length != 1 }}{% if m.sobreturnos_por_dia %} · sobreturnos {{ m.sobreturnos }}/{{ m.sobreturnos_por_dia }}{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="g-cuerpo" style="height: {{ grilla.alto }}px">
+    <div class="g-horas">
+      {% for h in grilla.horas %}<span style="top: {{ h.top }}px">{{ h.texto }}</span>{% endfor %}
+    </div>
+    {% for m in medicos %}
+    <div class="g-columna">
+      {% for h in grilla.horas %}<div class="g-linea" style="top: {{ h.top }}px"></div>{% endfor %}
+      {% for f in m.cajas_franjas %}<div class="g-franja" style="top: {{ f.top }}px; height: {{ f.alto }}px"></div>{% endfor %}
+      {% for b in m.cajas_bloqueos %}<div class="g-bloqueo" style="top: {{ b.top }}px; height: {{ b.alto }}px"><span>No atiende</span></div>{% endfor %}
+      {% for h in m.cajas_huecos %}
+      <a class="g-hueco" style="top: {{ h.top }}px; height: {{ h.alto }}px"
+         href="/turnos/nuevo?medico={{ m.id }}&fecha={{ fecha.isoformat() }}&hora={{ h.inicio|hhmm }}"
+         aria-label="Dar turno con {{ m.nombre }} a las {{ h.inicio|hhmm }}"><span>{{ h.inicio|hhmm }} · libre</span></a>
+      {% endfor %}
+      {% for t in m.turnos %}
+      <div class="g-turno f-{{ t.estado_clave }}{% if t.sobreturno %} es-sobreturno{% endif %}{% if t.carriles > 1 %} angosto{% endif %}"
+           style="top: {{ t.top }}px; height: {{ t.alto }}px; --carril: {{ t.carril }}; --carriles: {{ t.carriles }}">
+        <a class="g-datos" href="/turnos/{{ t.id }}">
+          <span class="g-nombre"><strong>{{ t.inicio|hhmm }} {{ t.paciente_apellido }}, {{ t.paciente_nombre }}</strong> <span class="g-detalle">· {{ t.tipo }}</span></span>
+          <span class="g-estado">{% include "_estado.html" %}</span>
+        </a>
+        {% if t.siguiente %}
+        <form method="post" action="/turnos/{{ t.id }}/estado" class="g-accion">
+          <input type="hidden" name="volver" value="{{ aqui }}">
+          <button class="boton primario chico" name="asistencia" value="{{ t.siguiente[0] }}">{{ t.siguiente[1] }}</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% if grilla.linea_ahora is not none %}<div class="g-ahora" style="top: {{ grilla.linea_ahora }}px"></div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+<p class="teclas">Teclas: <kbd>←</kbd> <kbd>→</kbd> cambiar de día · <kbd>T</kbd> hoy · <kbd>G</kbd> grilla · <kbd>L</kbd> lista · <kbd>N</kbd> dar turno · <kbd>B</kbd> buscar horario</p>
+{% endblock %}

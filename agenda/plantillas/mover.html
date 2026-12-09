@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Cambiar horario{% endblock %}
+{% block contenido %}
+<p><a href="/turnos/{{ t.id }}">‹ Volver al turno</a></p>
+<h1>Cambiar horario</h1>
+<p>{{ t.paciente_apellido }}, {{ t.paciente_nombre }} · {{ t.medico }} · {{ t.tipo }} · hoy tiene el {{ t.fecha_texto }} a las {{ t.inicio|hhmm }}. Si el horario nuevo no se puede dar, conserva el actual.</p>
+<form method="get" class="tarjeta fila">
+  <label>Fecha nueva <input type="date" name="fecha" value="{{ fecha.isoformat() }}" min="{{ hoy.isoformat() }}" required></label>
+  <button class="boton">Ver horarios</button>
+</form>
+<form method="post" class="tarjeta">
+  <input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
+  <input type="hidden" name="clave" value="{{ clave }}">
+  <fieldset>
+    <legend>Horarios libres del {{ fecha|fecha_larga }}</legend>
+    {% if libres %}
+    <div class="horarios">
+      {% for h in libres %}<label class="pastilla"><input type="radio" name="hora" value="{{ h.inicio|hhmm }}" required><span>{{ h.inicio|hhmm }}</span></label>{% endfor %}
+    </div>
+    <p class="pie"><button class="boton primario">Pasar a este horario</button></p>
+    {% else %}
+    <p class="nada">No quedan horarios libres ese día. Probá con otra fecha o <a href="/buscar?medico={{ t.medico_id }}&tipo={{ t.tipo_consulta_id }}">buscá el próximo libre</a>.</p>
+    {% endif %}
+  </fieldset>
+</form>
+{% endblock %}

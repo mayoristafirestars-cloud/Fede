@@ -14,13 +14,17 @@ CREATE TABLE medicos (
     id            serial PRIMARY KEY,
     nombre        text NOT NULL,
     especialidad  text NOT NULL,
-    activo        boolean NOT NULL DEFAULT true
+    activo        boolean NOT NULL DEFAULT true,
+    -- Tope de sobreturnos por día. 0 = no acepta sobreturnos.
+    sobreturnos_por_dia  integer NOT NULL DEFAULT 2 CHECK (sobreturnos_por_dia BETWEEN 0 AND 10)
 );
 
 CREATE TABLE tipos_consulta (
     id                  serial PRIMARY KEY,
     nombre              text NOT NULL,
     duracion_min        integer NOT NULL CHECK (duracion_min BETWEEN 5 AND 240),
+    -- Minutos libres que quedan después de cada turno de este tipo.
+    reposicion_min      integer NOT NULL DEFAULT 0 CHECK (reposicion_min BETWEEN 0 AND 60),
     modalidad           text NOT NULL CHECK (modalidad IN ('presencial', 'virtual')),
     reservable_por_bot  boolean NOT NULL DEFAULT true
 );
@@ -37,6 +41,19 @@ CREATE TABLE horarios (
     vigente_hasta  date,
     CHECK (hora_desde < hora_hasta)
 );
+
+-- Atención extra en una fecha puntual, fuera del horario habitual.
+-- (Para un día en que NO atiende se usa un bloqueo.)
+CREATE TABLE excepciones_horario (
+    id          serial PRIMARY KEY,
+    medico_id   integer NOT NULL REFERENCES medicos,
+    sede_id     integer NOT NULL REFERENCES sedes,
+    fecha       date NOT NULL,
+    hora_desde  time NOT NULL,
+    hora_hasta  time NOT NULL,
+    CHECK (hora_desde < hora_hasta)
+);
+CREATE INDEX excepciones_medico_fecha ON excepciones_horario (medico_id, fecha);
 
 -- Licencias, feriados y eventos personales importados del calendario.
 -- No guarda el motivo: sólo que el médico no atiende en ese período.
@@ -71,13 +88,42 @@ CREATE TABLE turnos (
     vence_en            timestamptz,
     clave_idempotencia  text UNIQUE,
     origen              text NOT NULL CHECK (origen IN ('whatsapp', 'panel')),
+    -- Lo que pasa el día del turno. Sólo avanza en turnos confirmados.
+    asistencia          text NOT NULL DEFAULT 'pendiente'
+                        CHECK (asistencia IN ('pendiente', 'en_sala', 'en_consulta', 'atendido',
+                                              'ausente_con_aviso', 'ausente_sin_aviso')),
+    llego_en            timestamptz,
+    inicio_consulta_en  timestamptz,
+    fin_consulta_en     timestamptz,
+    -- Cuándo el paciente respondió que viene. Distinto de "recordatorio enviado".
+    paciente_confirmo_en  timestamptz,
+    -- Turno agregado a propósito encima de otro. No entra en la regla de superposición.
+    sobreturno          boolean NOT NULL DEFAULT false,
+    -- Motivo de cancelación: lista cerrada, sin texto libre.
+    motivo_cancelacion  text CHECK (motivo_cancelacion IN
+                              ('paciente', 'medico', 'centro', 'error_de_carga', 'reprogramado')),
     creado              timestamptz NOT NULL DEFAULT now(),
     actualizado         timestamptz NOT NULL DEFAULT now(),
     CHECK (NOT isempty(periodo)),
     CHECK ((estado = 'temporal') = (vence_en IS NOT NULL)),
+    CHECK (asistencia = 'pendiente' OR estado = 'confirmado'),
+    CHECK (NOT sobreturno OR origen = 'panel'),
     -- Un médico no puede tener dos turnos activos que se superpongan.
+    -- La única excepción es el sobreturno, que recepción carga a sabiendas.
     CONSTRAINT turnos_sin_superposicion
         EXCLUDE USING gist (medico_id WITH =, periodo WITH &&)
-        WHERE (estado IN ('temporal', 'confirmado'))
+        WHERE (estado IN ('temporal', 'confirmado') AND NOT sobreturno)
 );
 CREATE INDEX turnos_paciente ON turnos (paciente_id, estado);
+CREATE INDEX turnos_medico_periodo ON turnos USING gist (medico_id, periodo);
+
+-- Historial de cada turno: quién hizo qué y cuándo. Sólo se agrega, nunca se edita.
+CREATE TABLE turnos_historial (
+    id        bigserial PRIMARY KEY,
+    turno_id  integer NOT NULL REFERENCES turnos,
+    cuando    timestamptz NOT NULL DEFAULT now(),
+    actor     text NOT NULL CHECK (actor IN ('recepcion', 'medico', 'paciente', 'bot', 'sistema')),
+    accion    text NOT NULL,
+    detalle   text
+);
+CREATE INDEX turnos_historial_turno ON turnos_historial (turno_id, cuando);

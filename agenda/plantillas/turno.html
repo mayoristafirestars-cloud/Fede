@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Turno de {{ t.paciente_apellido }}{% endblock %}
+{% block contenido %}
+<p><a href="{{ dia }}">‹ Volver al día</a></p>
+<h1>{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</h1>
+<div class="tarjeta">
+  <dl class="datos">
+    <div><dt>Cuándo</dt><dd>{{ t.fecha_texto|capitalize }}, {{ t.inicio|hhmm }} hs</dd></div>
+    <div><dt>Médico</dt><dd>{{ t.medico }}</dd></div>
+    <div><dt>Tipo</dt><dd>{{ t.tipo }} · {{ t.duracion_min }} min</dd></div>
+    <div><dt>Sede</dt><dd>{{ t.sede }}</dd></div>
+    <div><dt>Teléfono</dt><dd>{{ t.telefono }}</dd></div>
+    <div><dt>Estado</dt><dd>{% include "_estado.html" %}{% if t.motivo_cancelacion %} · {{ MOTIVOS[t.motivo_cancelacion] }}{% endif %}</dd></div>
+    {% if t.llego_en %}<div><dt>Llegó</dt><dd>{{ t.llego_en|hhmm }}</dd></div>{% endif %}
+  </dl>
+
+  {% if t.estado == 'confirmado' %}
+  <div class="acciones grandes">
+    {% include "_acciones.html" %}
+    {% if t.asistencia == 'pendiente' %}
+      {% if not t.paciente_confirmo_en %}
+      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
+      {% endif %}
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
+      {% if ya_empezo %}
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
+      {% endif %}
+      <a class="boton chico" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% if t.estado == 'confirmado' and t.asistencia not in ('en_consulta', 'atendido') %}
+<form method="post" action="/turnos/{{ t.id }}/cancelar" class="tarjeta fila">
+  <label>Cancelar el turno. Motivo
+    <select name="motivo" required>
+      <option value="">Elegir…</option>
+      {% for clave, texto in MOTIVOS.items() if clave != 'reprogramado' %}<option value="{{ clave }}">{{ texto }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="boton peligro">Cancelar turno</button>
+</form>
+{% endif %}
+
+<h2>Historial</h2>
+{% if historial %}
+<table class="lista">
+  <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th></tr></thead>
+  <tbody>
+  {% for h in historial %}
+  <tr><td>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</td><td>{{ ACTORES[h.actor] }}</td><td>{{ h.accion|capitalize }}{% if h.detalle %}: {{ MOTIVOS.get(h.detalle, h.detalle)|replace('_', ' ') }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="nada">Este turno todavía no tiene movimientos registrados.</p>
+{% endif %}
+{% endblock %}
