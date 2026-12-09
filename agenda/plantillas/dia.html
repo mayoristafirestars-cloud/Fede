@@ -1,32 +1,75 @@
 {% extends "base.html" %}
 {% block titulo %}Agenda · {{ fecha.strftime('%d/%m') }}{% endblock %}
+{% block clase %}con-lateral{% endblock %}
 {% block cabeza %}{% if vista == 'lista' and fecha == hoy %}<meta http-equiv="refresh" content="60">{% endif %}{% endblock %}
-{% block contenido %}
-<div class="encabezado">
-  <div>
-    <h1>{{ fecha|fecha_larga|capitalize }}{% if fecha == hoy %} <span class="hoy">hoy</span>{% endif %}</h1>
-    <p class="resumen">
-      {% if turnos %}{{ turnos|length }} turno{{ 's' if turnos|length != 1 }}{% if en_sala %} · <strong>{{ en_sala }} en sala</strong>{% endif %}{% else %}Sin turnos{% endif %}
-    </p>
-  </div>
-  <div class="controles">
-    <a class="boton" href="/?fecha={{ ayer.isoformat() }}&vista={{ vista }}" data-tecla="ArrowLeft" aria-label="Día anterior">‹</a>
+{% block barra %}
+  <a class="boton contorno" href="/?vista={{ vista }}" data-tecla="t">Hoy</a>
+  <a class="redondo" href="/?fecha={{ ayer.isoformat() }}&vista={{ vista }}" data-tecla="ArrowLeft" aria-label="Día anterior" title="Día anterior (←)">{{ icono('izq') }}</a>
+  <a class="redondo" href="/?fecha={{ maniana.isoformat() }}&vista={{ vista }}" data-tecla="ArrowRight" aria-label="Día siguiente" title="Día siguiente (→)">{{ icono('der') }}</a>
+  <h1>{{ fecha|fecha_larga|capitalize }}{% if fecha == hoy %} <span class="hoy">hoy</span>{% endif %}</h1>
+{% endblock %}
+{% block barra_derecha %}
+  <span class="pestanias" role="group" aria-label="Vista">
+    <a href="/?fecha={{ fecha.isoformat() }}&vista=grilla" data-tecla="g" {% if vista == 'grilla' %}aria-current="page"{% endif %}>Día</a>
+    <a href="/?fecha={{ fecha.isoformat() }}&vista=lista" data-tecla="l" {% if vista == 'lista' %}aria-current="page"{% endif %}>Lista</a>
+  </span>
+{% endblock %}
+
+{% block lateral %}
+<aside class="lateral">
+  <a class="crear" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}" data-tecla="n">{{ icono('mas') }} Dar turno</a>
+
+  <section class="mini" aria-label="Calendario">
+    <div class="mini-cabeza">
+      <strong>{{ mini.titulo }}</strong>
+      <a class="redondo chico" href="/?fecha={{ mini.anterior.isoformat() }}&vista={{ vista }}" aria-label="Mes anterior">{{ icono('izq') }}</a>
+      <a class="redondo chico" href="/?fecha={{ mini.siguiente.isoformat() }}&vista={{ vista }}" aria-label="Mes siguiente">{{ icono('der') }}</a>
+    </div>
+    <div class="mini-dias" aria-hidden="true">{% for d in 'LMMJVSD' %}<span>{{ d }}</span>{% endfor %}</div>
+    {% for semana in mini.semanas %}
+    <div class="mini-semana">
+      {% for d in semana %}
+      <a href="/?fecha={{ d.isoformat() }}&vista={{ vista }}" class="{{ 'otro' if d.month != mini.mes }}{{ ' es-hoy' if d == hoy }}{{ ' elegido' if d == fecha }}" aria-label="{{ d|fecha_larga }}" {% if d == fecha %}aria-current="date"{% endif %}>{{ d.day }}</a>
+      {% endfor %}
+    </div>
+    {% endfor %}
     <form method="get" action="/" class="ir-a">
       <input type="hidden" name="vista" value="{{ vista }}">
       <label class="oculto" for="fecha">Ir a la fecha</label>
       <input type="date" id="fecha" name="fecha" value="{{ fecha.isoformat() }}" required>
-      <button class="boton">Ir</button>
+      <button class="boton texto">Ir</button>
     </form>
-    <a class="boton" href="/?fecha={{ maniana.isoformat() }}&vista={{ vista }}" data-tecla="ArrowRight" aria-label="Día siguiente">›</a>
-    <span class="pestanias" role="group" aria-label="Vista">
-      <a href="/?fecha={{ fecha.isoformat() }}&vista=grilla" data-tecla="g" {% if vista == 'grilla' %}aria-current="page"{% endif %}>Grilla</a>
-      <a href="/?fecha={{ fecha.isoformat() }}&vista=lista" data-tecla="l" {% if vista == 'lista' %}aria-current="page"{% endif %}>Lista</a>
-    </span>
-  </div>
-</div>
+  </section>
+
+  {% if medicos %}
+  <section aria-label="Resumen del día">
+    <h2>Atienden</h2>
+    <ul class="medicos">
+      {% for m in medicos %}
+      <li><span class="punto" style="background: {{ m.color }}"></span><span>{{ m.nombre }}</span><span class="cuenta">{{ m.turnos|length }}</span></li>
+      {% endfor %}
+    </ul>
+    <h2>El día</h2>
+    <ul class="medicos">
+      <li><span class="estado e-en_sala"><span aria-hidden="true">◆</span> En sala</span><span></span><span class="cuenta">{{ cuenta.en_sala }}</span></li>
+      <li><span class="estado e-en_consulta"><span aria-hidden="true">▶</span> En consulta</span><span></span><span class="cuenta">{{ cuenta.en_consulta }}</span></li>
+      <li><span class="estado e-atendido"><span aria-hidden="true">●</span> Atendidos</span><span></span><span class="cuenta">{{ cuenta.atendido }}</span></li>
+      <li><span class="estado e-reservado"><span aria-hidden="true">○</span> Por venir</span><span></span><span class="cuenta">{{ cuenta.reservado + cuenta.confirmado }}</span></li>
+    </ul>
+  </section>
+  {% endif %}
+  <p class="teclas"><kbd>←</kbd> <kbd>→</kbd> día · <kbd>T</kbd> hoy · <kbd>G</kbd> día · <kbd>L</kbd> lista · <kbd>N</kbd> dar turno · <kbd>B</kbd> buscar</p>
+</aside>
+{% endblock %}
+
+{% block contenido %}
+<p class="resumen oculto">
+  {% if turnos %}{{ turnos|length }} turno{{ 's' if turnos|length != 1 }}{% if en_sala %} · {{ en_sala }} en sala{% endif %}{% else %}Sin turnos{% endif %}
+</p>
 
 {% if not medicos %}
 <div class="vacio">
+  <div class="vacio-icono">{{ icono('agenda') }}</div>
   <h2>Nadie atiende este día</h2>
   <p>No hay médicos con horario ni turnos cargados para el {{ fecha.strftime('%d/%m/%Y') }}.</p>
   <p><a class="boton primario" href="/buscar">Buscar el próximo horario libre</a></p>
@@ -35,6 +78,7 @@
 {% elif vista == 'lista' %}
 {% if not turnos %}
 <div class="vacio">
+  <div class="vacio-icono">{{ icono('agenda') }}</div>
   <h2>Todavía no hay turnos para este día</h2>
   <p>Atiende{{ 'n' if medicos|length > 1 }}: {% for m in medicos %}{{ m.nombre }}{{ ', ' if not loop.last }}{% endfor %}.</p>
   <p><a class="boton primario" href="/turnos/nuevo?fecha={{ fecha.isoformat() }}">Dar el primer turno</a></p>
@@ -46,7 +90,7 @@
   {% for t in turnos %}
     <tr class="f-{{ t.estado_clave }}">
       <td class="hora">{{ t.inicio|hhmm }}</td>
-      <td><a href="/turnos/{{ t.id }}">{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</a></td>
+      <td><a href="/turnos/{{ t.id }}" data-ficha="{{ t.id }}">{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</a></td>
       <td>{{ t.medico }}</td>
       <td>{{ t.tipo }}</td>
       <td>{% include "_estado.html" %}</td>
@@ -64,8 +108,11 @@
     <div class="g-esquina"></div>
     {% for m in medicos %}
     <div class="g-medico">
-      <strong>{{ m.nombre }}</strong>
-      <span>{{ m.especialidad }} · {{ m.turnos|length }} turno{{ 's' if m.turnos|length != 1 }}{% if m.sobreturnos_por_dia %} · sobreturnos {{ m.sobreturnos }}/{{ m.sobreturnos_por_dia }}{% endif %}</span>
+      <span class="avatar" style="background: {{ m.color }}" aria-hidden="true">{{ m.iniciales }}</span>
+      <div>
+        <strong>{{ m.nombre }}</strong>
+        <span>{{ m.especialidad }} · {{ m.turnos|length }} turno{{ 's' if m.turnos|length != 1 }}{% if m.sobreturnos_por_dia %} · sobreturnos {{ m.sobreturnos }}/{{ m.sobreturnos_por_dia }}{% endif %}</span>
+      </div>
     </div>
     {% endfor %}
   </div>
@@ -74,7 +121,7 @@
       {% for h in grilla.horas %}<span style="top: {{ h.top }}px">{{ h.texto }}</span>{% endfor %}
     </div>
     {% for m in medicos %}
-    <div class="g-columna">
+    <div class="g-columna" style="--medico: {{ m.color }}">
       {% for h in grilla.horas %}<div class="g-linea" style="top: {{ h.top }}px"></div>{% endfor %}
       {% for f in m.cajas_franjas %}<div class="g-franja" style="top: {{ f.top }}px; height: {{ f.alto }}px"></div>{% endfor %}
       {% for b in m.cajas_bloqueos %}<div class="g-bloqueo" style="top: {{ b.top }}px; height: {{ b.alto }}px"><span>No atiende</span></div>{% endfor %}
@@ -85,24 +132,24 @@
       {% endfor %}
       {% for t in m.turnos %}
       <div class="g-turno f-{{ t.estado_clave }}{% if t.sobreturno %} es-sobreturno{% endif %}{% if t.carriles > 1 %} angosto{% endif %}"
-           style="top: {{ t.top }}px; height: {{ t.alto }}px; --carril: {{ t.carril }}; --carriles: {{ t.carriles }}">
-        <a class="g-datos" href="/turnos/{{ t.id }}">
-          <span class="g-nombre"><strong>{{ t.inicio|hhmm }} {{ t.paciente_apellido }}, {{ t.paciente_nombre }}</strong> <span class="g-detalle">· {{ t.tipo }}</span></span>
+           style="top: {{ t.top }}px; height: {{ t.alto }}px; --carril: {{ t.carril }}; --carriles: {{ t.carriles }}; --orden: {{ loop.index }}">
+        <a class="g-datos" href="/turnos/{{ t.id }}" data-ficha="{{ t.id }}">
+          <span class="g-nombre"><strong>{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</strong></span>
+          <span class="g-detalle">{{ t.inicio|hhmm }} · {{ t.tipo }}</span>
           <span class="g-estado">{% include "_estado.html" %}</span>
         </a>
         {% if t.siguiente %}
         <form method="post" action="/turnos/{{ t.id }}/estado" class="g-accion">
           <input type="hidden" name="volver" value="{{ aqui }}">
-          <button class="boton primario chico" name="asistencia" value="{{ t.siguiente[0] }}">{{ t.siguiente[1] }}</button>
+          <button class="boton chico blanco" name="asistencia" value="{{ t.siguiente[0] }}">{{ t.siguiente[1] }}</button>
         </form>
         {% endif %}
       </div>
       {% endfor %}
-      {% if grilla.linea_ahora is not none %}<div class="g-ahora" style="top: {{ grilla.linea_ahora }}px"></div>{% endif %}
     </div>
     {% endfor %}
+    {% if grilla.linea_ahora is not none %}<div class="g-ahora" style="top: {{ grilla.linea_ahora }}px" data-primero="{{ grilla.primero_ms }}" data-px="{{ grilla.px }}"></div>{% endif %}
   </div>
 </div>
 {% endif %}
-<p class="teclas">Teclas: <kbd>←</kbd> <kbd>→</kbd> cambiar de día · <kbd>T</kbd> hoy · <kbd>G</kbd> grilla · <kbd>L</kbd> lista · <kbd>N</kbd> dar turno · <kbd>B</kbd> buscar horario</p>
 {% endblock %}

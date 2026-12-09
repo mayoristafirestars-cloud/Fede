@@ -7,6 +7,6 @@
 {% if t.anterior %}
 <form method="post" action="/turnos/{{ t.id }}/estado">
   <input type="hidden" name="volver" value="{{ aqui }}">
-  <button class="boton chico" name="asistencia" value="{{ t.anterior }}">Deshacer</button>
+  <button class="boton chico texto" name="asistencia" value="{{ t.anterior }}">Deshacer</button>
 </form>
 {% endif %}

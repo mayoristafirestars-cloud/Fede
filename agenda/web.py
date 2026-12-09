@@ -6,6 +6,7 @@ tiene inicio de sesión, así que sólo debe usarse con datos ficticios.
 
 from __future__ import annotations
 
+import calendar
 import os
 import re
 import uuid
@@ -34,6 +35,8 @@ DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]  # fmt: skip
 PX_POR_MINUTO = 2
+# Un color por médico, para reconocer su columna de un vistazo.
+PALETA = ["#1a73e8", "#188038", "#e8710a", "#9334e6", "#d93025", "#12b5cb", "#f9ab00"]
 
 # Cómo se muestra cada estado: texto, símbolo y clase de color. Nunca sólo color.
 ESTADOS = {
@@ -215,6 +218,8 @@ def datos_del_dia(conn: psycopg.Connection, d: date) -> dict:
     for t in turnos:
         completar(t, ahora)
     for m in medicos:
+        m["color"] = PALETA[(m["id"] - 1) % len(PALETA)]
+        m["iniciales"] = "".join(parte[0] for parte in m["nombre"].split()[:2]).upper()
         m["turnos"] = [t for t in turnos if t["medico_id"] == m["id"]]
         m["franjas"] = [
             (datetime.combine(d, f["hora_desde"], ZONA), datetime.combine(d, f["hora_hasta"], ZONA))
@@ -283,7 +288,21 @@ def armar_grilla(datos: dict, d: date) -> dict:
         horas.append({"texto": hhmm(h), "top": y(h)})
         h += timedelta(hours=1)
     linea = y(datos["ahora"]) if primero <= datos["ahora"] < ultimo and d == hoy() else None
-    return {"horas": horas, "alto": y(ultimo), "linea_ahora": linea}
+    return {"horas": horas, "alto": y(ultimo), "linea_ahora": linea,
+            "primero_ms": int(primero.timestamp() * 1000), "px": PX_POR_MINUTO}  # fmt: skip
+
+
+def mini_calendario(d: date) -> dict:
+    """El mes de la fecha elegida, para saltar de día desde el panel lateral."""
+    mes_ant = (d.replace(day=1) - timedelta(days=1)).replace(day=1)
+    mes_sig = (d.replace(day=28) + timedelta(days=7)).replace(day=1)
+    return {
+        "titulo": f"{MESES[d.month - 1].capitalize()} de {d.year}",
+        "semanas": calendar.Calendar().monthdatescalendar(d.year, d.month),
+        "mes": d.month,
+        "anterior": mes_ant,
+        "siguiente": mes_sig,
+    }
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -306,6 +325,11 @@ def dia(request: Request, fecha: str | None = None, vista: str = "grilla", aviso
             "aviso": aviso,
             "grilla": grilla,
             "en_sala": len(en_sala),
+            "mini": mini_calendario(d),
+            "cuenta": {
+                clave: sum(1 for t in datos["turnos"] if t["estado_clave"] == clave)
+                for clave in ("reservado", "confirmado", "en_sala", "en_consulta", "atendido")
+            },
             "aqui": f"/?fecha={d.isoformat()}&vista={vista}",
             **datos,
         },
@@ -495,6 +519,23 @@ def ver_turno(request: Request, turno_id: int, aviso: str = "",
             "dia": f"/?fecha={t['inicio'].astimezone(ZONA).date().isoformat()}",
         },
     )
+
+
+@app.get("/turnos/{turno_id}/tarjeta", response_class=HTMLResponse)
+def tarjeta(request: Request, turno_id: int, volver: str = "/",
+            conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    """Ficha corta del turno, para abrirla encima de la agenda sin cambiar de pantalla."""
+    t = buscar_turno(conn, turno_id)
+    if t is None:
+        return HTMLResponse("<p class='nada'>Ese turno ya no existe.</p>", status_code=404)
+    if not volver.startswith("/") or volver.startswith("//"):
+        volver = "/"
+    return plantillas.TemplateResponse(
+        request,
+        "_tarjeta.html",
+        {"t": t, "aqui": volver, "ya_empezo": datetime.now(ZONA) >= t["inicio"],
+         "historial": motor.historial(conn, turno_id)[-3:]},
+    )  # fmt: skip
 
 
 @app.post("/turnos/{turno_id}/estado")

@@ -1,0 +1,39 @@
+{% from "_iconos.html" import icono %}
+<div class="ficha f-{{ t.estado_clave }}">
+  <form method="dialog" class="ficha-cerrar"><button class="redondo" aria-label="Cerrar">{{ icono('cerrar') }}</button></form>
+  <div class="ficha-titulo">
+    <span class="ficha-color" aria-hidden="true"></span>
+    <div>
+      <h2>{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</h2>
+      <p>{{ t.fecha_texto|capitalize }} · {{ t.inicio|hhmm }} hs</p>
+    </div>
+  </div>
+  <ul class="ficha-datos">
+    <li>{{ icono('persona') }} {{ t.medico }} · {{ t.tipo }} ({{ t.duracion_min }} min)</li>
+    <li>{{ icono('tel') }} {{ t.telefono }}</li>
+    <li>{{ icono('reloj') }} <span>{% include "_estado.html" %}{% if t.llego_en %} · llegó {{ t.llego_en|hhmm }}{% endif %}</span></li>
+  </ul>
+  {% if t.estado == 'confirmado' %}
+  <div class="acciones ficha-acciones">
+    {% include "_acciones.html" %}
+    {% if t.asistencia == 'pendiente' %}
+      {% if not t.paciente_confirmo_en %}
+      <form method="post" action="/turnos/{{ t.id }}/confirmo"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico">Avisó que viene</button></form>
+      {% endif %}
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_con_aviso">Ausente con aviso</button></form>
+      {% if ya_empezo %}
+      <form method="post" action="/turnos/{{ t.id }}/estado"><input type="hidden" name="volver" value="{{ aqui }}"><button class="boton chico" name="asistencia" value="ausente_sin_aviso">Ausente sin aviso</button></form>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if historial %}
+  <ol class="ficha-historial">
+    {% for h in historial %}<li><span>{{ h.cuando|ddmm }} {{ h.cuando|hhmm }}</span> {{ ACTORES[h.actor] }}: {{ h.accion }}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  <p class="ficha-pie">
+    {% if t.estado == 'confirmado' and t.asistencia == 'pendiente' %}<a class="boton texto" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>{% endif %}
+    <a class="boton texto" href="/turnos/{{ t.id }}">Ver todo y cancelar</a>
+  </p>
+</div>

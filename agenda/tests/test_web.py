@@ -131,7 +131,7 @@ def test_llego_con_un_clic_y_deshacer(cliente, conn, centro):
     lista = cliente.get("/?vista=lista")
     assert "En sala" in lista.text and "espera 0 min" in lista.text and "Deshacer" in lista.text
     cliente.post(f"/turnos/{turno}/estado", data={"asistencia": "pendiente", "volver": "/"})
-    assert "En sala" not in cliente.get("/?vista=lista").text
+    assert "espera 0 min" not in cliente.get("/?vista=lista").text
 
 
 def test_estado_imposible_avisa_en_vez_de_romper(cliente, conn, centro):

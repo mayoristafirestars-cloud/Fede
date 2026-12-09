@@ -1,3 +1,4 @@
+{% from "_iconos.html" import icono %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -7,19 +8,24 @@
 <link rel="stylesheet" href="/estatico/agenda.css">
 {% block cabeza %}{% endblock %}
 </head>
-<body>
+<body class="{% block clase %}{% endblock %}">
 <header class="barra">
-  <a class="marca" href="/">Agenda</a>
+  <a class="marca" href="/"><span class="logo">{{ icono('agenda') }}</span><span>Agenda</span></a>
+  <div class="barra-centro">{% block barra %}{% endblock %}</div>
   <nav aria-label="Secciones">
-    <a href="/" data-tecla="t">Hoy</a>
-    <a href="/buscar" data-tecla="b">Buscar horario</a>
-    <a class="boton primario" href="/turnos/nuevo{% if fecha %}?fecha={{ fecha.isoformat() }}{% endif %}" data-tecla="n">Dar turno</a>
+    <a class="redondo" href="/buscar" data-tecla="b" aria-label="Buscar horario libre" title="Buscar horario libre (B)">{{ icono('buscar') }}</a>
+    {% block barra_derecha %}<a class="boton contorno" href="/" data-tecla="t">Hoy</a>
+    <a class="boton primario" href="/turnos/nuevo" data-tecla="n">{{ icono('mas') }} Dar turno</a>{% endblock %}
   </nav>
 </header>
+<div class="marco">
+{% block lateral %}{% endblock %}
 <main>
-{% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
 {% block contenido %}{% endblock %}
 </main>
+</div>
+{% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
+<dialog id="ficha" aria-label="Turno"></dialog>
 <script src="/estatico/agenda.js" defer></script>
 </body>
 </html>

@@ -1,3 +1,3 @@
 <span class="estado e-{{ t.estado_clave }}"><span aria-hidden="true">{{ t.estado_simbolo }}</span> {{ t.estado_texto }}</span>
 {%- if t.sobreturno %} <span class="estado e-sobreturno"><span aria-hidden="true">＋</span> Sobreturno</span>{% endif %}
-{%- if t.espera_min is not none %} <span class="espera {{ t.espera_clase }}">espera {{ t.espera_min }} min</span>{% endif %}
+{%- if t.espera_min is not none %} <span class="espera {{ t.espera_clase }}" data-llego="{{ (t.llego_en.timestamp() * 1000)|int }}">espera {{ t.espera_min }} min</span>{% endif %}

@@ -4,6 +4,7 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const donde = e.target;
   if (donde.matches("input, select, textarea") || donde.isContentEditable) return;
+  if (document.querySelector("dialog[open]")) return;
   const tecla = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const enlace = [...document.querySelectorAll("[data-tecla]")].find((a) => a.dataset.tecla === tecla);
   if (enlace) {
@@ -11,6 +12,57 @@ document.addEventListener("keydown", (e) => {
     enlace.click();
   }
 });
+
+// El aviso se va solo y no queda pegado en la dirección de la página.
+const aviso = document.querySelector(".aviso");
+if (aviso) {
+  const url = new URL(location.href);
+  url.searchParams.delete("aviso");
+  history.replaceState(null, "", url);
+  setTimeout(() => aviso.classList.add("se-va"), 6000);
+  setTimeout(() => aviso.remove(), 6400);
+}
+
+// Ficha del turno encima de la agenda. Si algo falla, se abre la página completa.
+const ficha = document.getElementById("ficha");
+document.addEventListener("click", async (e) => {
+  const enlace = e.target.closest("a[data-ficha]");
+  if (!enlace || !ficha?.showModal || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  ficha.innerHTML = '<p class="cargando">Abriendo el turno…</p>';
+  ficha.showModal();
+  try {
+    const volver = encodeURIComponent(location.pathname + location.search);
+    const r = await fetch(`/turnos/${enlace.dataset.ficha}/tarjeta?volver=${volver}`);
+    if (!r.ok) throw new Error();
+    ficha.innerHTML = await r.text();
+    ficha.querySelector(".boton.primario, .boton")?.focus();
+  } catch {
+    location.href = enlace.href;
+  }
+});
+ficha?.addEventListener("click", (e) => {
+  if (e.target === ficha) ficha.close(); // clic afuera de la ficha
+});
+
+// La línea de "ahora" y los minutos de espera avanzan solos.
+const linea = document.querySelector(".g-ahora");
+function alDia() {
+  if (linea) {
+    const minutos = (Date.now() - Number(linea.dataset.primero)) / 60000;
+    linea.style.top = `${minutos * Number(linea.dataset.px)}px`;
+  }
+  document.querySelectorAll(".espera[data-llego]").forEach((el) => {
+    const min = Math.max(0, Math.floor((Date.now() - Number(el.dataset.llego)) / 60000));
+    el.textContent = `espera ${min} min`;
+    el.className = `espera ${min < 15 ? "bien" : min < 30 ? "demora" : "mucha"}`;
+  });
+}
+setInterval(alDia, 20000);
+// Al abrir el día de hoy, la pantalla baja sola hasta la hora actual.
+if (linea && !location.hash && scrollY === 0) {
+  scrollTo({ top: Math.max(0, linea.getBoundingClientRect().top - innerHeight / 2), behavior: "instant" });
+}
 
 // Buscador de pacientes en "Dar turno".
 const campo = document.getElementById("buscar-paciente");
