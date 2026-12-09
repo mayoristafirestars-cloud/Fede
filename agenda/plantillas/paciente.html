@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block titulo %}{{ p.apellido }}, {{ p.nombre }}{% endblock %}
+{% macro fila(t) %}
+  <tr class="f-{{ t.estado_clave }}">
+    <td class="hora">{{ t.inicio|fecha_larga|capitalize }} · {{ t.inicio|hhmm }}</td>
+    <td>{{ t.medico }}</td>
+    <td>{{ t.tipo }}{% if t.sobreturno %} · sobreturno{% endif %}</td>
+    <td>{% include "_estado.html" %}{% if t.motivo_cancelacion %} <span class="nada">{{ MOTIVOS[t.motivo_cancelacion] }}</span>{% endif %}</td>
+    <td class="acciones"><a class="boton chico" href="/turnos/{{ t.id }}">Ver</a></td>
+  </tr>
+{% endmacro %}
+{% block contenido %}
+{% if yo.rol != 'medico' %}<p><a href="/pacientes">‹ Buscar otro paciente</a></p>{% else %}<p><a href="/">‹ Volver a mi agenda</a></p>{% endif %}
+<h1>{{ p.apellido }}, {{ p.nombre }}</h1>
+
+{% if resumen.sin_aviso_ano >= 2 %}
+<p class="error" role="status"><span aria-hidden="true">⚠</span> Faltó sin avisar {{ resumen.sin_aviso_ano }} veces en el último año.</p>
+{% endif %}
+
+<div class="tarjeta">
+  <dl class="datos">
+    <div><dt>Teléfono</dt><dd>{{ p.telefono }}</dd></div>
+    <div><dt>Atendidos</dt><dd>{{ resumen.atendidos }}</dd></div>
+    <div><dt>Faltó sin avisar</dt><dd>{{ resumen.sin_aviso }}</dd></div>
+    <div><dt>Faltó con aviso</dt><dd>{{ resumen.con_aviso }}</dd></div>
+    <div><dt>Canceló</dt><dd>{{ resumen.cancelo }}</dd></div>
+  </dl>
+  {% if yo.rol != 'medico' %}
+  <div class="acciones grandes">
+    <a class="boton primario" href="/turnos/nuevo?paciente={{ p.id }}">{{ icono('mas') }} Darle un turno</a>
+  </div>
+  {% endif %}
+</div>
+{% if yo.rol == 'medico' %}<p class="nada">Se muestran sólo los turnos que tuvo con vos.</p>{% endif %}
+
+{% if familia %}
+<p>Comparte el teléfono con:
+  {% for f in familia %}<a href="/pacientes/{{ f.id }}">{{ f.apellido }}, {{ f.nombre }}</a>{{ ', ' if not loop.last }}{% endfor %}
+</p>
+{% endif %}
+
+<h2>Próximos turnos</h2>
+{% if proximos %}
+<table class="lista">
+  <thead><tr><th>Cuándo</th><th>Médico</th><th>Tipo</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>{% for t in proximos %}{{ fila(t) }}{% endfor %}</tbody>
+</table>
+{% else %}<p class="nada">No tiene turnos por delante.</p>{% endif %}
+
+<h2>Turnos anteriores</h2>
+{% if anteriores %}
+<table class="lista">
+  <thead><tr><th>Cuándo</th><th>Médico</th><th>Tipo</th><th>Qué pasó</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>{% for t in anteriores %}{{ fila(t) }}{% endfor %}</tbody>
+</table>
+{% if hay_mas %}<p class="nada">Se muestran los últimos 60.</p>{% endif %}
+{% else %}<p class="nada">Todavía no tiene turnos anteriores.</p>{% endif %}
+
+{% if yo.rol != 'medico' %}
+<h2 id="datos">Corregir sus datos</h2>
+<form method="post" action="/pacientes/{{ p.id }}" class="tarjeta fila">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nombre <input name="nombre" value="{{ v.nombre }}" autocomplete="off" required></label>
+  <label>Apellido <input name="apellido" value="{{ v.apellido }}" autocomplete="off" required></label>
+  <label>Teléfono (WhatsApp) <input name="telefono" value="{{ v.telefono }}" inputmode="tel" autocomplete="off" required></label>
+  <button class="boton">Guardar</button>
+</form>
+{% if error %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ error }}</p>{% endif %}
+{% endif %}
+{% endblock %}

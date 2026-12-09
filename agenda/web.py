@@ -57,7 +57,7 @@ def base():
 
 
 # Lo único que puede abrir un médico: su día, sus turnos y su propia clave.
-MEDICO_PUEDE = re.compile(r"^/(|clave|salir|turnos/\d+(/tarjeta|/estado)?)$")
+MEDICO_PUEDE = re.compile(r"^/(|clave|salir|turnos/\d+(/tarjeta|/estado)?|pacientes/\d+)$")
 SOLO_ADMINISTRADOR = re.compile(r"^/(usuarios|config)(/|$)")
 
 
@@ -78,6 +78,9 @@ def guardia(request: Request, csrf: str = Form(""), x_csrf: str = Header(""),
     if yo["debe_cambiar_clave"] and ruta not in ("/clave", "/salir"):
         raise DebeCambiarClave
     if yo["rol"] == "medico" and not MEDICO_PUEDE.match(ruta):
+        raise SinPermiso("Tu usuario no tiene permiso para eso.")
+    # La ficha del paciente, el médico la puede leer pero no cambiar.
+    if yo["rol"] == "medico" and ruta.startswith("/pacientes/") and request.method != "GET":
         raise SinPermiso("Tu usuario no tiene permiso para eso.")
     if yo["rol"] != "administrador" and SOLO_ADMINISTRADOR.match(ruta):
         raise SinPermiso("Sólo el administrador puede entrar ahí.")
@@ -476,9 +479,10 @@ def pantalla_nuevo(request: Request, conn: psycopg.Connection, v: dict, estado: 
 
 @app.get("/turnos/nuevo", response_class=HTMLResponse)
 def nuevo(request: Request, medico: str | None = None, tipo: str | None = None,
-          fecha: str | None = None, hora: str = "",
+          fecha: str | None = None, hora: str = "", paciente: str | None = None,
           conn: psycopg.Connection = Depends(base)):  # fmt: skip
-    v = {"medico": entero(medico), "tipo": entero(tipo), "fecha": leer_fecha(fecha), "hora": hora}
+    v = {"medico": entero(medico), "tipo": entero(tipo), "fecha": leer_fecha(fecha), "hora": hora,
+         "paciente_id": entero(paciente)}  # fmt: skip
     return pantalla_nuevo(request, conn, v)
 
 
@@ -592,6 +596,131 @@ def buscar_pacientes(q: str = Form(""), conn: psycopg.Connection = Depends(base)
          "t": "%" + re.sub(r"\D", "", q)[-10:] + "%" if re.search(r"\d{3}", q) else ""},  # fmt: skip
     ).fetchall()
     return JSONResponse(filas)
+
+
+# --- Ficha del paciente ---
+
+
+def _lista_de_pacientes(request: Request, conn: psycopg.Connection, q: str = "", estado: int = 200):
+    q = " ".join(q.split())
+    encontrados = None
+    if len(q) >= 2:
+        digitos = re.sub(r"\D", "", q)
+        encontrados = conn.execute(
+            """SELECT p.id, p.nombre, p.apellido, p.telefono,
+                      (SELECT min(lower(t.periodo)) FROM turnos t
+                       WHERE t.paciente_id = p.id AND t.estado = 'confirmado'
+                         AND t.asistencia = 'pendiente' AND lower(t.periodo) > now()) AS proximo
+               FROM pacientes p
+               WHERE p.apellido ILIKE %(p)s OR p.nombre ILIKE %(p)s
+                  OR (p.apellido || ' ' || p.nombre) ILIKE %(p)s
+                  OR (p.nombre || ' ' || p.apellido) ILIKE %(p)s
+                  OR (%(t)s <> '' AND regexp_replace(p.telefono, '\\D', '', 'g') LIKE %(t)s)
+               ORDER BY p.apellido, p.nombre LIMIT 30""",
+            {"p": re.sub(r"[%_,]", "", q) + "%",
+             "t": "%" + digitos[-10:] + "%" if len(digitos) >= 3 else ""},  # fmt: skip
+        ).fetchall()
+    return plantillas.TemplateResponse(
+        request, "pacientes.html", {"q": q, "encontrados": encontrados}, status_code=estado
+    )
+
+
+@app.get("/pacientes", response_class=HTMLResponse)
+def pacientes(request: Request, conn: psycopg.Connection = Depends(base)):
+    return _lista_de_pacientes(request, conn)
+
+
+@app.post("/pacientes", response_class=HTMLResponse)
+def pacientes_buscar(request: Request, q: str = Form(""), conn: psycopg.Connection = Depends(base)):
+    """La búsqueda va por POST para que el nombre o el teléfono no queden en la URL."""
+    return _lista_de_pacientes(request, conn, q)
+
+
+def _ficha(request: Request, conn: psycopg.Connection, paciente_id: int, aviso: str = "",
+           error: str = "", valores: dict | None = None, estado: int = 200):  # fmt: skip
+    p = conn.execute("SELECT * FROM pacientes WHERE id = %s", (paciente_id,)).fetchone()
+    if p is None:
+        return no_existe(request)
+    # El médico sólo ve a sus pacientes, y de cada uno sólo los turnos que tuvo con él.
+    mio = request.state.usuario["medico_id"]
+    ahora = datetime.now(ZONA)
+    turnos = [
+        completar(t, ahora)
+        for t in conn.execute(
+            _TURNO_SQL + """WHERE t.paciente_id = %(p)s AND t.estado IN ('confirmado', 'cancelado')
+                              AND (%(m)s::int IS NULL OR t.medico_id = %(m)s)
+                            ORDER BY lower(t.periodo) DESC""",
+            {"p": paciente_id, "m": mio},
+        ).fetchall()
+    ]
+    if mio is not None and not turnos:
+        return no_existe(request)
+    hoy0 = limites(ahora.date())[0]
+    proximos = [t for t in turnos if t["estado"] == "confirmado" and t["asistencia"] == "pendiente"
+                and t["inicio"] >= hoy0]  # fmt: skip
+    proximos.reverse()
+    anteriores = [t for t in turnos if t not in proximos]
+    hace_un_ano = ahora - timedelta(days=365)
+
+    def cuantos(condicion) -> int:
+        return sum(1 for t in anteriores if condicion(t))
+
+    resumen = {
+        "atendidos": cuantos(lambda t: t["estado_clave"] == "atendido"),
+        "sin_aviso": cuantos(lambda t: t["estado_clave"] == "ausente_sin_aviso"),
+        "con_aviso": cuantos(lambda t: t["estado_clave"] == "ausente_con_aviso"),
+        "cancelo": cuantos(lambda t: t["estado"] == "cancelado" and t["motivo_cancelacion"] == "paciente"),
+        "sin_aviso_ano": cuantos(lambda t: t["estado_clave"] == "ausente_sin_aviso"
+                                 and t["inicio"] >= hace_un_ano),
+    }  # fmt: skip
+    familia = [] if mio is not None else [
+        f for f in con_el_mismo_telefono(conn, p["telefono"]) if f["id"] != paciente_id
+    ]  # fmt: skip
+    return plantillas.TemplateResponse(
+        request,
+        "paciente.html",
+        {"p": p, "v": valores or p, "proximos": proximos, "anteriores": anteriores[:60],
+         "hay_mas": len(anteriores) > 60, "resumen": resumen, "familia": familia,
+         "aviso": aviso, "error": error},
+        status_code=estado,
+    )  # fmt: skip
+
+
+@app.get("/pacientes/{paciente_id:int}", response_class=HTMLResponse)
+def paciente(request: Request, paciente_id: int, aviso: str = "",
+             conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _ficha(request, conn, paciente_id, aviso)
+
+
+@app.post("/pacientes/{paciente_id:int}")
+def paciente_guardar(request: Request, paciente_id: int, nombre: str = Form(""),
+                     apellido: str = Form(""), telefono: str = Form(""),
+                     conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    nombre, apellido = " ".join(nombre.split()), " ".join(apellido.split())
+    valores = {"nombre": nombre, "apellido": apellido, "telefono": telefono.strip()}
+
+    def error(mensaje: str):
+        return _ficha(request, conn, paciente_id, error=mensaje, valores=valores, estado=422)
+
+    if not nombre or not apellido or len(nombre) > 80 or len(apellido) > 80:
+        return error("Hacen falta el nombre y el apellido.")
+    tel = limpiar_telefono(telefono)
+    if tel is None:
+        return error("El teléfono tiene que tener entre 8 y 15 números.")
+    for otro in con_el_mismo_telefono(conn, tel):
+        if (otro["id"] != paciente_id and sin_tildes(otro["nombre"]) == sin_tildes(nombre)
+                and sin_tildes(otro["apellido"]) == sin_tildes(apellido)):  # fmt: skip
+            return error("Ya hay otro paciente cargado con ese nombre y ese teléfono.")
+    try:
+        hecho = conn.execute(
+            "UPDATE pacientes SET nombre = %s, apellido = %s, telefono = %s WHERE id = %s",
+            (nombre, apellido, tel, paciente_id),
+        ).rowcount
+    except psycopg.errors.UniqueViolation:
+        return error("Ya hay otro paciente cargado con ese nombre y ese teléfono.")
+    if not hecho:
+        return no_existe(request)
+    return volver_a(f"/pacientes/{paciente_id}", "Datos guardados.")
 
 
 def buscar_turno(conn: psycopg.Connection, turno_id: int) -> dict | None:

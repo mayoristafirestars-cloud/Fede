@@ -170,6 +170,31 @@ def cargar() -> None:
             datetime.combine(maniana, time(20), ZONA),
         ),
     )
+    # Una paciente con historia, para ver la ficha: atendidos, ausencias y una cancelación.
+    carla = conn.execute(
+        "SELECT id FROM pacientes WHERE apellido = 'Ibáñez' AND nombre = 'Carla'"
+    ).fetchone()[0]
+    libres.extend([carla] * 8)
+    ferreyra, sosa = medicos["Paula Ferreyra"], medicos["Martín Sosa"]
+    for dias, medico, campos in [
+        (21, ferreyra, {"asistencia": "atendido"}),
+        (49, sosa, {"asistencia": "ausente_sin_aviso"}),
+        (84, ferreyra, {"asistencia": "atendido"}),
+        (120, ferreyra, {"asistencia": "ausente_con_aviso"}),
+        (160, sosa, {"asistencia": "ausente_sin_aviso"}),
+        (230, ferreyra, {"asistencia": "atendido"}),
+    ]:
+        turno(medico, datetime.combine(hoy - timedelta(days=dias), time(10), ZONA), **campos)
+    cancelado = turno(ferreyra, datetime.combine(hoy - timedelta(days=60), time(10), ZONA))
+    conn.execute(
+        "UPDATE turnos SET estado = 'cancelado', motivo_cancelacion = 'paciente' WHERE id = %s",
+        (cancelado,),
+    )
+    proxima = hoy + timedelta(days=7)
+    while proxima.isoweekday() > 5:
+        proxima += timedelta(days=1)
+    turno(ferreyra, datetime.combine(proxima, time(12, 30), ZONA))
+
     # Tres usuarios de prueba, uno por rol. Sólo existen en esta base ficticia.
     for usuario, nombre, rol, medico in [
         ("admin", "Fede Administrador", "administrador", None),

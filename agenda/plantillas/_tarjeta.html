@@ -4,7 +4,7 @@
   <div class="ficha-titulo">
     <span class="ficha-color" aria-hidden="true"></span>
     <div>
-      <h2>{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</h2>
+      <h2><a href="/pacientes/{{ t.paciente_id }}" title="Ver la ficha del paciente">{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</a></h2>
       <p>{{ t.fecha_texto|capitalize }} · {{ t.inicio|hhmm }} hs</p>
     </div>
   </div>

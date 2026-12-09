@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Pacientes{% endblock %}
+{% block contenido %}
+<h1>Pacientes</h1>
+<form method="post" action="/pacientes" class="tarjeta fila">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="ancho">Buscar por apellido, nombre o teléfono
+    <input type="search" name="q" value="{{ q }}" autocomplete="off" autofocus minlength="2" required placeholder="Ej.: Gómez o 351 555 0100">
+  </label>
+  <button class="boton primario">Buscar</button>
+</form>
+{% if encontrados is none %}
+<p class="nada">Escribí al menos dos letras o tres números. Los pacientes nuevos se cargan al darles el primer turno.</p>
+{% elif not encontrados %}
+<div class="vacio"><h2>No hay pacientes que coincidan</h2><p>Probá con el apellido solo o con los últimos números del teléfono.</p></div>
+{% else %}
+<table class="lista">
+  <thead><tr><th>Paciente</th><th>Teléfono</th><th>Próximo turno</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for p in encontrados %}
+  <tr>
+    <td><a href="/pacientes/{{ p.id }}">{{ p.apellido }}, {{ p.nombre }}</a></td>
+    <td>{{ p.telefono }}</td>
+    <td>{% if p.proximo %}{{ p.proximo|fecha_larga|capitalize }} · {{ p.proximo|hhmm }}{% else %}<span class="nada">No tiene</span>{% endif %}</td>
+    <td class="acciones"><a class="boton chico" href="/pacientes/{{ p.id }}">Ver ficha</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if encontrados|length == 30 %}<p class="nada">Se muestran los primeros 30. Escribí algo más para afinar.</p>{% endif %}
+{% endif %}
+{% endblock %}

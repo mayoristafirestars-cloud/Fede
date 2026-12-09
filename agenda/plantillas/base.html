@@ -15,6 +15,7 @@
   <div class="barra-centro">{% block barra %}{% endblock %}</div>
   {% if yo and not yo.debe_cambiar_clave %}
   <nav aria-label="Secciones">
+    {% if yo.rol != 'medico' %}<a class="redondo" href="/pacientes" data-tecla="p" aria-label="Pacientes" title="Pacientes (P)">{{ icono('persona') }}</a>{% endif %}
     {% if yo.rol != 'medico' %}<a class="redondo" href="/buscar" data-tecla="b" aria-label="Buscar horario libre" title="Buscar horario libre (B)">{{ icono('buscar') }}</a>{% endif %}
     {% block barra_derecha %}<a class="boton contorno" href="/" data-tecla="t">Hoy</a>
     {% if yo.rol != 'medico' %}<a class="boton primario" href="/turnos/nuevo" data-tecla="n">{{ icono('mas') }} Dar turno</a>{% endif %}{% endblock %}

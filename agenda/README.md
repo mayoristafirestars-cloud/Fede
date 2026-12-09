@@ -17,6 +17,9 @@ se usa con datos ficticios. Es independiente del resto del repositorio.
   buscador del próximo horario e historial de cada turno.
 - `web.py`, `plantillas/`, `estatico/`: pantalla de recepción. Todo cambio pasa
   por el motor.
+  Incluye la ficha del paciente (`/pacientes`): próximos turnos, turnos
+  anteriores, ausencias y cancelaciones. El médico sólo ve a sus pacientes y
+  los turnos que tuvieron con él, sin poder cambiar datos.
 - `acceso.py`: usuarios, claves (sólo se guarda su huella scrypt) y sesiones.
   El primer administrador se crea con `python -m agenda.acceso crear-admin`.
 - `configuracion.py`: lo que el administrador cambia desde `/config`: médicos

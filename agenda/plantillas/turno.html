@@ -3,6 +3,7 @@
 {% block contenido %}
 <p><a href="{{ dia }}">‹ Volver al día</a></p>
 <h1>{{ t.paciente_apellido }}, {{ t.paciente_nombre }}</h1>
+<p><a href="/pacientes/{{ t.paciente_id }}">Ver la ficha del paciente y sus otros turnos</a></p>
 <div class="tarjeta">
   <dl class="datos">
     <div><dt>Cuándo</dt><dd>{{ t.fecha_texto|capitalize }}, {{ t.inicio|hhmm }} hs</dd></div>
