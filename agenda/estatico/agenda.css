@@ -272,3 +272,5 @@ dialog::backdrop { background: rgb(0 0 0 / 28%); animation: velo .2s; }
 .boton.texto.peligro { border-color: transparent; }
 body:not(.con-lateral) .lista th { position: static; }
 body:not(.con-lateral) .lista td.acciones { flex-wrap: nowrap; align-items: center; }
+body:not(.con-lateral) .lista td.acciones { display: table-cell; text-align: right; white-space: nowrap; }
+body:not(.con-lateral) .lista td.acciones > * { display: inline-block; vertical-align: middle; }
