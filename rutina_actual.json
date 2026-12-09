@@ -3,18 +3,18 @@
   "subtitulo": "8 semanas, 6 días de entrenamiento: 4 días de fuerza con series extra, back-off y técnicas de intensidad en aislados seguros, un miércoles de brazos, hombro, core y agarre sin carga axial más Z2, y un sábado Hyrox con más volumen. Domingo descanso activo. Todo dentro de FC ≤ 121 lpm hasta tener el ECG.",
   "semanas": 8,
   "contexto_leido": [
-    "47 años, 171 cm, 105 kg y cintura 102 cm (última medición del 17/04, sin %grasa medido): hay que remedir peso y cintura el 16/11 y cada 2 semanas para ver si la grasa baja de verdad.",
+    "48 años, 171 cm, 98 kg (pesaje del 09/12; abril 105 kg) y cintura 102 cm (medición del 17/04, sin %grasa medido): hay que remedir peso y cintura el 16/11 y cada 2 semanas para ver si la grasa baja de verdad.",
     "Fede pidió textual: realmente quiero que seas duro, que sea un entrenamiento fuerte, y después aclaró: la idea del entrenamiento es hacerlo 6 días a la semana. Esta versión sube la dureza por el lado muscular (series, back-off, técnicas de intensidad, cargas de agarre) y no por el pulso; el sexto día es el miércoles, que pasa de Z2 solo a una sesión de gym accesoria.",
     "Restricciones médicas vigentes, sin excepción: FC sostenida máx 121 lpm (picos breves hasta 131), sin HIIT/sprints/Tabata, sin 1RM real, al menos 1 rep en reserva en los básicos y tensión antes de cada sesión; ECG y análisis siguen sin hacerse desde abril.",
     "Dieta en déficit (2.250 kcal días de gym / 2.100 descanso, proteína ~200 g; el bot muestra 1.800 kcal y 190 g, hay que alinearlo) y sueño de 5-6 h con despertares a las 3 am: más volumen exige más recuperación, por eso hay reglas de recorte automáticas y deloads en S4 y S8. El bloque anterior termina el 21/11; este arranca el lunes 16/11."
   ],
   "marcas": {
-    "pc": 105,
+    "pc": 98,
     "sq": [140, 2],
     "bp": [80, 5],
     "dl": [150, 3],
     "ohp": [50, 5],
-    "notas": "Sentadilla (140x2) y banca (80x5) las dio Fede. Peso muerto (máx estimado 165 kg, 110 % del máximo de sentadilla) y press militar (máx estimado 58 kg, 62 % del máximo de banca) son ESTIMADOS. Peso corporal de abril, sin actualizar. Todo se calibra en la semana 1 con el RIR."
+    "notas": "Sentadilla (140x2) y banca (80x5) las dio Fede. Peso muerto (máx estimado 165 kg, 110 % del máximo de sentadilla) y press militar (máx estimado 58 kg, 62 % del máximo de banca) son ESTIMADOS. Peso corporal 98 kg del 09/12. Todo se calibra en la semana 1 con el RIR."
   },
   "principios": [
     "6 días: lunes/jueves torso, martes/viernes pierna, sábado Hyrox base y miércoles F (brazos, deltoide lateral y posterior, core, carry liviano, cuello y antebrazos + Z2). El domingo es descanso activo con caminata. Cada patrón de los básicos se entrena 2 veces por semana; el miércoles suma volumen sin básicos ni carga axial. Sesiones de hasta 85-90 min.",
