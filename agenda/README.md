@@ -9,6 +9,8 @@ se usa con datos ficticios. Es independiente del resto del repositorio.
 - `esquema.sql`: tablas. La base rechaza dos turnos activos superpuestos para
   el mismo médico (restricción `turnos_sin_superposicion`); la única excepción
   es el sobreturno, con tope diario por médico.
+  Un teléfono puede ser de varios pacientes (una familia); lo que no se repite
+  es la misma persona con el mismo teléfono.
 - `motor.py`: horarios disponibles, reserva temporal de 5 minutos, dar,
   confirmar, cancelar (con motivo) y reprogramar turnos, bloqueos, atención
   extra por fecha, estados del día (en sala, en consulta, atendido, ausente),

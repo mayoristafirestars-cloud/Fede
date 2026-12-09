@@ -54,6 +54,15 @@
       {% endif %}
     </div>
     {% if v.campo == 'paciente' %}<p class="error" role="alert"><span aria-hidden="true">⚠</span> {{ v.error }}</p>{% endif %}
+    {% if v.mismos %}
+    <div class="error" role="alert">
+      <p><span aria-hidden="true">⚠</span> Ese teléfono ya está cargado. ¿Para quién es el turno?</p>
+      {% for m in v.mismos %}
+      <label class="pastilla ancha"><input type="radio" name="paciente_id" value="{{ m.id }}"><span>{{ m.apellido }}, {{ m.nombre }} · ya está cargado</span></label>
+      {% endfor %}
+      <label class="pastilla ancha"><input type="radio" name="paciente_id" value="familiar"><span>{{ v.apellido }}, {{ v.nombre }} · es otra persona que usa el mismo teléfono</span></label>
+    </div>
+    {% endif %}
     {% if v.doble %}
     <div class="error" role="alert">
       <p><span aria-hidden="true">⚠</span> {{ v.error }}</p>

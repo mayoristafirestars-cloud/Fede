@@ -303,3 +303,4 @@ input[type=number] { width: 110px; }
 .franjas { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .franja { display: inline-flex; align-items: center; gap: .1rem; background: var(--azul-suave); color: #041e49; border-radius: 8px; padding: 0 .2rem 0 .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .franja .redondo { color: #041e49; }
+div.error .pastilla.ancha { display: block; margin: .4rem 0; }

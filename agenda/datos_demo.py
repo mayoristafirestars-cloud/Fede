@@ -73,6 +73,19 @@ def cargar() -> None:
         )
         for i in range(160)
     ]
+    # Tres familias: dos o tres personas con el mismo teléfono.
+    for telefono, apellido, nombres in [
+        ("+5493515559001", "Ibáñez", ["Carla", "Tomás", "Renata"]),
+        ("+5493515559002", "Quiroga", ["Esteban", "Mía"]),
+        ("+5493515559003", "Vera", ["Nora", "Bruno"]),
+    ]:
+        for nombre in nombres:
+            pacientes.append(
+                uno(
+                    "INSERT INTO pacientes (telefono, nombre, apellido) VALUES (%s, %s, %s)",
+                    telefono, nombre, apellido,
+                )
+            )  # fmt: skip
     libres = pacientes[:]
     azar.shuffle(libres)
 
@@ -167,7 +180,7 @@ def cargar() -> None:
                              medico_id=medico, debe_cambiar_clave=False)  # fmt: skip
     print(f"Usuarios de prueba: admin, recepcion y ferreyra. Clave de los tres: {CLAVE_DEMO}")
     total = conn.execute("SELECT count(*) FROM turnos").fetchone()[0]
-    print(f"Centro ficticio cargado en «{base}»: 4 médicos, 160 pacientes, {total} turnos.")
+    print(f"Centro ficticio cargado en «{base}»: 4 médicos, {len(pacientes)} pacientes, {total} turnos.")
 
 
 if __name__ == "__main__":

@@ -130,6 +130,73 @@ def test_paciente_nuevo_se_crea_con_el_turno(cliente, conn, centro):
     ).fetchone() == (1,)
 
 
+def _pacientes(conn, apellido):
+    return conn.execute(
+        "SELECT nombre, telefono FROM pacientes WHERE apellido = %s ORDER BY id", (apellido,)
+    ).fetchall()
+
+
+def test_familia_varios_pacientes_con_el_mismo_telefono(cliente, conn, centro):
+    madre = _formulario(centro, proximo(1, 9), paciente_id="", nombre="Carla", apellido="Ibáñez",
+                        telefono="+54 9 351 555-9001")  # fmt: skip
+    assert cliente.post("/turnos", data=madre).status_code == 303
+
+    # El hijo, con el mismo número escrito de otra forma: pregunta antes de cargar.
+    hijo = _formulario(centro, proximo(1, 9, 30), paciente_id="", nombre="Tomás",
+                       apellido="Ibáñez", telefono="351 555 9001")  # fmt: skip
+    r = cliente.post("/turnos", data=hijo)
+    assert r.status_code == 422
+    assert "Ese teléfono ya está cargado" in r.text and "Ibáñez, Carla · ya está cargado" in r.text
+    assert "es otra persona que usa el mismo teléfono" in r.text
+    assert len(_pacientes(conn, "Ibáñez")) == 1 and _turnos(conn) == 1
+
+    # Recepción confirma que es otra persona: se carga y recibe su turno.
+    assert cliente.post("/turnos", data={**hijo, "paciente_id": "familiar"}).status_code == 303
+    assert [p[0] for p in _pacientes(conn, "Ibáñez")] == ["Carla", "Tomás"]
+    assert _turnos(conn) == 2
+
+    # Cada uno tiene su propio turno, y la búsqueda por teléfono trae a los dos.
+    duenos = conn.execute(
+        "SELECT p.nombre FROM turnos t JOIN pacientes p ON p.id = t.paciente_id ORDER BY t.id"
+    ).fetchall()
+    assert [d[0] for d in duenos] == ["Carla", "Tomás"]
+    encontrados = cliente.post("/pacientes/buscar", data={"q": "+54 9 351 555 9001"}).json()
+    assert [e["nombre"] for e in encontrados] == ["Carla", "Tomás"]
+
+
+def test_la_misma_persona_no_se_carga_dos_veces(cliente, conn, centro):
+    datos = _formulario(centro, proximo(1, 9), paciente_id="", nombre="José", apellido="Peña",
+                        telefono="3515559002")  # fmt: skip
+    assert cliente.post("/turnos", data=datos).status_code == 303
+    # Mismo nombre sin tilde, en mayúsculas y con +54 9: es la misma persona, aunque
+    # recepción marque que es un familiar.
+    repetido = _formulario(centro, proximo(1, 10), paciente_id="familiar", nombre="JOSE ",
+                           apellido="peña", telefono="+5493515559002")  # fmt: skip
+    r = cliente.post("/turnos", data=repetido)
+    assert r.status_code == 422 and "ya está cargado con ese teléfono" in r.text
+    assert len(_pacientes(conn, "Peña")) == 1 and _turnos(conn) == 1
+
+
+def test_elegir_al_familiar_que_ya_estaba(cliente, conn, centro):
+    datos = _formulario(centro, proximo(1, 9), paciente_id="", nombre="Nora", apellido="Vera",
+                        telefono="3515559003")  # fmt: skip
+    cliente.post("/turnos", data=datos)
+    nora = conn.execute("SELECT id FROM pacientes WHERE apellido = 'Vera'").fetchone()[0]
+    otro = _formulario(centro, proximo(1, 10), paciente_id=str(nora), nombre="Norita",
+                       apellido="Vera", telefono="3515559003")  # fmt: skip
+    assert cliente.post("/turnos", data={**otro, "igual": "1"}).status_code == 303
+    assert len(_pacientes(conn, "Vera")) == 1 and _turnos(conn) == 2
+
+
+def test_la_base_no_acepta_la_misma_persona_repetida(conn, centro):
+    import psycopg
+
+    conn.execute("INSERT INTO pacientes (telefono, nombre, apellido) VALUES ('+541', 'Ana', 'Ríos')")
+    conn.execute("INSERT INTO pacientes (telefono, nombre, apellido) VALUES ('+541', 'Luz', 'Ríos')")
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute("INSERT INTO pacientes (telefono, nombre, apellido) VALUES ('+541', 'ANA', 'ríos')")
+
+
 def test_si_el_turno_falla_no_queda_el_paciente_nuevo(cliente, conn, centro):
     inicio = proximo(1, 9)
     cliente.post("/turnos", data=_formulario(centro, inicio))

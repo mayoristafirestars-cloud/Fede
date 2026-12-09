@@ -69,12 +69,20 @@ CREATE INDEX bloqueos_medico_periodo ON bloqueos USING gist (medico_id, periodo)
 
 CREATE TABLE pacientes (
     id                serial PRIMARY KEY,
-    telefono          text NOT NULL UNIQUE,
+    -- Un teléfono puede ser de varias personas (una familia). No es único.
+    telefono          text NOT NULL,
     nombre            text NOT NULL,
     apellido          text NOT NULL,
     fecha_nacimiento  date,
     creado            timestamptz NOT NULL DEFAULT now()
 );
+-- Lo que no se repite es la misma persona con el mismo teléfono.
+CREATE UNIQUE INDEX pacientes_persona_y_telefono
+    ON pacientes (telefono, lower(nombre), lower(apellido));
+-- Para encontrar a todos los que comparten un número, se escriba como se escriba
+-- (+54 9 351 555 0100 y 351 555 0100 son el mismo): se comparan los últimos 10 dígitos.
+CREATE INDEX pacientes_telefono_corto
+    ON pacientes (right(regexp_replace(telefono, '\D', '', 'g'), 10));
 
 CREATE TABLE turnos (
     id                  serial PRIMARY KEY,

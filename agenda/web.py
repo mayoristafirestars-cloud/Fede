@@ -11,6 +11,7 @@ import calendar
 import hmac
 import os
 import re
+import unicodedata
 import uuid
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -521,15 +522,19 @@ def crear(request: Request, medico: int = Form(), tipo: int = Form(), fecha: str
             return error("Buscá al paciente o completá nombre y apellido.", "paciente")
         if tel is None:
             return error("El teléfono tiene que tener entre 8 y 15 números.", "telefono")
-        existente = conn.execute(
-            "SELECT id, nombre, apellido FROM pacientes WHERE telefono = %s", (tel,)
-        ).fetchone()
-        if existente:
+        # Un teléfono puede ser de varias personas (una familia), pero antes de sumar
+        # otra hay que mirar quiénes ya lo usan, para no cargar dos veces a la misma.
+        mismos = con_el_mismo_telefono(conn, tel)
+        gemelo = next((m for m in mismos if sin_tildes(m["nombre"]) == sin_tildes(v["nombre"])
+                       and sin_tildes(m["apellido"]) == sin_tildes(v["apellido"])), None)  # fmt: skip
+        if gemelo:
             return error(
-                f"Ese teléfono ya está cargado a nombre de {existente['apellido']}, "
-                f"{existente['nombre']}. Quedó elegido: revisá y volvé a guardar.",
-                "paciente", paciente_id=existente["id"],
+                f"{gemelo['apellido']}, {gemelo['nombre']} ya está cargado con ese teléfono. "
+                "Quedó elegido: revisá y volvé a guardar.",
+                "paciente", paciente_id=gemelo["id"],
             )  # fmt: skip
+        if mismos and paciente_id != "familiar":
+            return error("Ese teléfono ya está cargado.", "familia", mismos=mismos)
     elif not igual:
         otros = motor.otros_turnos_del_dia(conn, paciente_id=pid, fecha=v["fecha"])
         if otros:
@@ -550,7 +555,26 @@ def crear(request: Request, medico: int = Form(), tipo: int = Form(), fecha: str
             )  # fmt: skip
     except motor.ErrorDeAgenda as e:
         return error(f"{e}.", "hora_sobreturno" if es_sobreturno else "hora")
+    except psycopg.errors.UniqueViolation:
+        # Otra persona cargó al mismo paciente en este mismo momento.
+        return error("Ese paciente se acaba de cargar. Buscalo y volvé a guardar.", "paciente")
     return volver_a(f"/?fecha={v['fecha'].isoformat()}", f"Turno dado a las {hhmm(inicio)}.")
+
+
+def sin_tildes(texto: str) -> str:
+    plano = unicodedata.normalize("NFD", " ".join(texto.split()).casefold())
+    return "".join(c for c in plano if unicodedata.category(c) != "Mn")
+
+
+def con_el_mismo_telefono(conn: psycopg.Connection, telefono: str) -> list[dict]:
+    """Pacientes que usan ese número, esté escrito con o sin +54 9 adelante."""
+    return conn.execute(
+        """SELECT id, nombre, apellido, telefono FROM pacientes
+           WHERE right(regexp_replace(telefono, '\\D', '', 'g'), 10)
+                 = right(regexp_replace(%s, '\\D', '', 'g'), 10)
+           ORDER BY apellido, nombre""",
+        (telefono,),
+    ).fetchall()
 
 
 @app.post("/pacientes/buscar")
@@ -563,7 +587,9 @@ def buscar_pacientes(q: str = Form(""), conn: psycopg.Connection = Depends(base)
         """SELECT id, nombre, apellido, telefono FROM pacientes
            WHERE apellido ILIKE %(p)s OR nombre ILIKE %(p)s OR telefono LIKE %(t)s
            ORDER BY apellido, nombre LIMIT 8""",
-        {"p": q.replace("%", "") + "%", "t": "%" + re.sub(r"\D", "", q) + "%" if re.search(r"\d{3}", q) else ""},
+        # Del teléfono se miran los últimos 10 dígitos, así da igual si se escribe con +54 9.
+        {"p": q.replace("%", "") + "%",
+         "t": "%" + re.sub(r"\D", "", q)[-10:] + "%" if re.search(r"\d{3}", q) else ""},  # fmt: skip
     ).fetchall()
     return JSONResponse(filas)
 
