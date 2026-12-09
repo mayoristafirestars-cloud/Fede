@@ -147,6 +147,10 @@ def _dentro_de_horario(
     local_inicio, local_fin = inicio.astimezone(ZONA), fin.astimezone(ZONA)
     if local_inicio.date() != local_fin.date():
         return False
+    # A un médico dado de baja no se le dan turnos nuevos.
+    cur.execute("SELECT 1 FROM medicos WHERE id = %s AND activo", (medico_id,))
+    if cur.fetchone() is None:
+        return False
     cur.execute(
         """SELECT 1 FROM horarios
            WHERE medico_id = %(m)s AND sede_id = %(s)s AND dia_semana = %(dia)s
@@ -553,14 +557,16 @@ def horarios_disponibles(
         duracion, reposicion = _duracion(cur, tipo_consulta_id)
         cur.execute(
             """SELECT sede_id, dia_semana, hora_desde, hora_hasta, vigente_desde, vigente_hasta
-               FROM horarios WHERE medico_id = %s AND (%s::int IS NULL OR sede_id = %s)""",
+               FROM horarios WHERE medico_id = %s AND (%s::int IS NULL OR sede_id = %s)
+                 AND medico_id IN (SELECT id FROM medicos WHERE activo)""",
             (medico_id, sede_id, sede_id),
         )
         franjas = cur.fetchall()
         cur.execute(
             """SELECT sede_id, fecha, hora_desde, hora_hasta FROM excepciones_horario
                WHERE medico_id = %s AND (%s::int IS NULL OR sede_id = %s)
-                 AND fecha BETWEEN %s AND %s""",
+                 AND fecha BETWEEN %s AND %s
+                 AND medico_id IN (SELECT id FROM medicos WHERE activo)""",
             (medico_id, sede_id, sede_id, desde, hasta),
         )
         extras = cur.fetchall()

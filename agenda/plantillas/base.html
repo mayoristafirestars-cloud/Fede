@@ -22,7 +22,8 @@
       <summary aria-label="Mi cuenta: {{ yo.nombre }}" title="{{ yo.nombre }} · {{ ROLES[yo.rol] }}"><span class="avatar chico">{{ yo.nombre[0]|upper }}</span></summary>
       <div class="menu">
         <p><strong>{{ yo.nombre }}</strong><br><span>{{ ROLES[yo.rol] }} · {{ yo.usuario }}</span></p>
-        {% if yo.rol == 'administrador' %}<a href="/usuarios">Personas y permisos</a>{% endif %}
+        {% if yo.rol == 'administrador' %}<a href="/config">Configuración</a>
+        <a href="/usuarios">Personas y permisos</a>{% endif %}
         <a href="/clave">Cambiar mi clave</a>
         <form method="post" action="/salir"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Salir</button></form>
       </div>
@@ -36,7 +37,7 @@
 {% block contenido %}{% endblock %}
 </main>
 </div>
-{% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
+{% if aviso %}<p class="aviso{{ ' malo' if aviso.startswith('No ') }}" role="{{ 'alert' if aviso.startswith('No ') else 'status' }}">{{ aviso }}</p>{% endif %}
 <dialog id="ficha" aria-label="Turno"></dialog>
 <script src="/estatico/agenda.js" defer></script>
 </body>

@@ -19,8 +19,14 @@ if (aviso) {
   const url = new URL(location.href);
   url.searchParams.delete("aviso");
   history.replaceState(null, "", url);
-  setTimeout(() => aviso.classList.add("se-va"), 6000);
-  setTimeout(() => aviso.remove(), 6400);
+  // Los avisos de error se quedan hasta que alguien los lee y los cierra.
+  if (aviso.classList.contains("malo")) {
+    aviso.title = "Tocar para cerrar";
+    aviso.addEventListener("click", () => aviso.remove());
+  } else {
+    setTimeout(() => aviso.classList.add("se-va"), 7000);
+    setTimeout(() => aviso.remove(), 7400);
+  }
 }
 
 // Ficha del turno encima de la agenda. Si algo falla, se abre la página completa.

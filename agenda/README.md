@@ -17,6 +17,11 @@ se usa con datos ficticios. Es independiente del resto del repositorio.
   por el motor.
 - `acceso.py`: usuarios, claves (sólo se guarda su huella scrypt) y sesiones.
   El primer administrador se crea con `python -m agenda.acceso crear-admin`.
+- `configuracion.py`: lo que el administrador cambia desde `/config`: médicos
+  (alta, datos, baja), horario semanal, tipos de consulta, sede, licencias y
+  días extra. Nunca cancela turnos: los que quedan dentro de una licencia o
+  fuera del horario se listan en «Turnos para revisar». No guarda el motivo
+  de las licencias.
 - `datos_demo.py`: carga un centro ficticio para probar la pantalla.
 - `tests/`: pruebas con datos ficticios contra un PostgreSQL real.
 - `capturas/`: capturas de la pantalla con datos ficticios.

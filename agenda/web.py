@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from psycopg.rows import dict_row
 
-from . import acceso, motor
+from . import acceso, configuracion, motor
 from .motor import ZONA
 
 AQUI = Path(__file__).parent
@@ -57,7 +57,7 @@ def base():
 
 # Lo único que puede abrir un médico: su día, sus turnos y su propia clave.
 MEDICO_PUEDE = re.compile(r"^/(|clave|salir|turnos/\d+(/tarjeta|/estado)?)$")
-SOLO_ADMINISTRADOR = re.compile(r"^/usuarios(/|$)")
+SOLO_ADMINISTRADOR = re.compile(r"^/(usuarios|config)(/|$)")
 
 
 def guardia(request: Request, csrf: str = Form(""), x_csrf: str = Header(""),
@@ -193,9 +193,10 @@ def volver_a(destino: str | None, aviso: str | None = None) -> RedirectResponse:
     """Redirige a una dirección propia, nunca a un sitio externo."""
     if not destino or not destino.startswith("/") or destino.startswith("//"):
         destino = "/"
+    destino, _, ancla = destino.partition("#")
     if aviso:
         destino += ("&" if "?" in destino else "?") + urlencode({"aviso": aviso})
-    return RedirectResponse(destino, status_code=303)
+    return RedirectResponse(destino + (f"#{ancla}" if ancla else ""), status_code=303)
 
 
 def estado_visible(t: dict) -> str:
@@ -267,8 +268,10 @@ def datos_del_dia(conn: psycopg.Connection, d: date, solo_medico: int | None = N
         """SELECT medico_id, hora_desde, hora_hasta FROM horarios
            WHERE dia_semana = %(dia)s AND vigente_desde <= %(f)s
              AND (vigente_hasta IS NULL OR vigente_hasta >= %(f)s)
+             AND medico_id IN (SELECT id FROM medicos WHERE activo)
            UNION ALL
-           SELECT medico_id, hora_desde, hora_hasta FROM excepciones_horario WHERE fecha = %(f)s
+           SELECT medico_id, hora_desde, hora_hasta FROM excepciones_horario
+           WHERE fecha = %(f)s AND medico_id IN (SELECT id FROM medicos WHERE activo)
            ORDER BY hora_desde""",
         {"dia": d.isoweekday(), "f": d},
     ).fetchall()
@@ -880,3 +883,199 @@ def usuarios_activo(request: Request, usuario_id: int, activo: str = Form(""),
     except acceso.ErrorDeAcceso as e:
         return volver_a("/usuarios", f"No se pudo: {e}.")
     return volver_a("/usuarios", "Listo." if activo else "Persona dada de baja. Ya no puede entrar.")
+
+
+# --- Configuración del centro (sólo administrador) ---
+
+
+def _config(destino: str, accion, bien: str) -> RedirectResponse:
+    """Ejecuta un cambio de configuración y vuelve a la pantalla con el resultado."""
+    try:
+        accion()
+    except configuracion.ErrorDeConfiguracion as e:
+        return volver_a(destino, f"No se guardó: {e}.")
+    return volver_a(destino, bien)
+
+
+@app.get("/config", response_class=HTMLResponse)
+def config(request: Request, aviso: str = "", conn: psycopg.Connection = Depends(base)):
+    medicos = conn.execute(
+        """SELECT m.*, (SELECT count(*) FROM horarios h WHERE h.medico_id = m.id
+                         AND (h.vigente_hasta IS NULL OR h.vigente_hasta >= current_date)) AS franjas
+           FROM medicos m ORDER BY m.activo DESC, m.nombre"""
+    ).fetchall()
+    return plantillas.TemplateResponse(
+        request,
+        "config.html",
+        {
+            "aviso": aviso,
+            "medicos": medicos,
+            "tipos": conn.execute("SELECT * FROM tipos_consulta ORDER BY id").fetchall(),
+            "sedes": conn.execute("SELECT * FROM sedes ORDER BY id").fetchall(),
+            "revisar": configuracion.turnos_para_revisar(conn),
+        },
+    )
+
+
+@app.post("/config/sedes")
+def config_sede_nueva(nombre: str = Form(""), direccion: str = Form(""),
+                      conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config("/config#sede", lambda: configuracion.guardar_sede(conn, None, nombre, direccion),
+                   "Sede agregada.")  # fmt: skip
+
+
+@app.post("/config/sedes/{sede_id}")
+def config_sede(sede_id: int, nombre: str = Form(""), direccion: str = Form(""),
+                conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config("/config#sede", lambda: configuracion.guardar_sede(conn, sede_id, nombre, direccion),
+                   "Sede guardada.")  # fmt: skip
+
+
+@app.post("/config/tipos")
+def config_tipo_nuevo(nombre: str = Form(""), duracion: str = Form(""), reposicion: str = Form("0"),
+                      por_bot: str = Form(""), conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config("/config#tipos", lambda: configuracion.guardar_tipo(
+        conn, None, nombre=nombre, duracion_min=duracion, reposicion_min=reposicion,
+        reservable_por_bot=bool(por_bot)), "Tipo de consulta agregado.")  # fmt: skip
+
+
+@app.post("/config/tipos/{tipo_id}")
+def config_tipo(tipo_id: int, nombre: str = Form(""), duracion: str = Form(""),
+                reposicion: str = Form("0"), por_bot: str = Form(""),
+                conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config("/config#tipos", lambda: configuracion.guardar_tipo(
+        conn, tipo_id, nombre=nombre, duracion_min=duracion, reposicion_min=reposicion,
+        reservable_por_bot=bool(por_bot)),
+        "Tipo de consulta guardado. Vale para los turnos que se den desde ahora.")  # fmt: skip
+
+
+@app.post("/config/medicos")
+def config_medico_nuevo(nombre: str = Form(""), especialidad: str = Form(""),
+                        conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        nuevo = configuracion.guardar_medico(conn, None, nombre=nombre, especialidad=especialidad)
+    except configuracion.ErrorDeConfiguracion as e:
+        return volver_a("/config", f"No se guardó: {e}.")
+    return volver_a(f"/config/medicos/{nuevo}", "Médico agregado. Ahora cargale el horario.")
+
+
+def _licencias(conn: psycopg.Connection, medico_id: int) -> list[dict]:
+    filas = conn.execute(
+        """SELECT id, lower(periodo) AS desde, upper(periodo) AS hasta, origen
+           FROM bloqueos WHERE medico_id = %s AND upper(periodo) > now()
+           ORDER BY lower(periodo)""",
+        (medico_id,),
+    ).fetchall()
+    for f in filas:
+        f["desde"], f["hasta"] = f["desde"].astimezone(ZONA), f["hasta"].astimezone(ZONA)
+        # Una licencia de días completos termina a la medianoche: se muestra el último día.
+        f["dias_completos"] = f["desde"].time() == f["hasta"].time() == time.min
+        f["ultimo"] = (f["hasta"] - timedelta(days=1)).date()
+    return filas
+
+
+@app.get("/config/medicos/{medico_id}", response_class=HTMLResponse)
+def config_medico(request: Request, medico_id: int, aviso: str = "",
+                  conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    m = conn.execute("SELECT * FROM medicos WHERE id = %s", (medico_id,)).fetchone()
+    if m is None:
+        return no_existe(request)
+    franjas = conn.execute(
+        """SELECT h.id, h.dia_semana, h.hora_desde, h.hora_hasta, s.nombre AS sede
+           FROM horarios h JOIN sedes s ON s.id = h.sede_id
+           WHERE h.medico_id = %s AND (h.vigente_hasta IS NULL OR h.vigente_hasta >= %s)
+           ORDER BY h.dia_semana, h.hora_desde""",
+        (medico_id, hoy()),
+    ).fetchall()
+    semana = [{"numero": n + 1, "nombre": DIAS[n].capitalize(),
+               "franjas": [f for f in franjas if f["dia_semana"] == n + 1]} for n in range(7)]  # fmt: skip
+    return plantillas.TemplateResponse(
+        request,
+        "config_medico.html",
+        {
+            "aviso": aviso,
+            "m": m,
+            "semana": semana,
+            "sedes": conn.execute("SELECT id, nombre FROM sedes ORDER BY id").fetchall(),
+            "licencias": _licencias(conn, medico_id),
+            "extras": conn.execute(
+                """SELECT e.id, e.fecha, e.hora_desde, e.hora_hasta, s.nombre AS sede
+                   FROM excepciones_horario e JOIN sedes s ON s.id = e.sede_id
+                   WHERE e.medico_id = %s AND e.fecha >= %s ORDER BY e.fecha, e.hora_desde""",
+                (medico_id, hoy()),
+            ).fetchall(),
+            "revisar": configuracion.turnos_para_revisar(conn, medico_id),
+            "hoy": hoy(),
+        },
+    )
+
+
+@app.post("/config/medicos/{medico_id}")
+def config_medico_guardar(medico_id: int, nombre: str = Form(""), especialidad: str = Form(""),
+                          sobreturnos: str = Form("2"), activo: str = Form(""),
+                          conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config(f"/config/medicos/{medico_id}", lambda: configuracion.guardar_medico(
+        conn, medico_id, nombre=nombre, especialidad=especialidad,
+        sobreturnos_por_dia=sobreturnos, activo=bool(activo)), "Datos guardados.")  # fmt: skip
+
+
+@app.post("/config/medicos/{medico_id}/franjas")
+def config_franja(medico_id: int, sede: str = Form(""), dia: str = Form(""),
+                  desde: str = Form(""), hasta: str = Form(""),
+                  conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config(f"/config/medicos/{medico_id}#horario", lambda: configuracion.agregar_franja(
+        conn, medico_id=medico_id, sede_id=entero(sede) or 0, dia_semana=dia, hora_desde=desde,
+        hora_hasta=hasta), "Horario agregado. Vale desde hoy.")  # fmt: skip
+
+
+@app.post("/config/franjas/{franja_id}/quitar")
+def config_franja_quitar(franja_id: int, conn: psycopg.Connection = Depends(base)):
+    try:
+        medico_id = configuracion.quitar_franja(conn, franja_id)
+    except configuracion.ErrorDeConfiguracion as e:
+        return volver_a("/config", f"No se guardó: {e}.")
+    quedan = len(configuracion.turnos_para_revisar(conn, medico_id))
+    aviso = "Horario quitado." + (f" Quedaron {quedan} turnos para revisar." if quedan else "")
+    return volver_a(f"/config/medicos/{medico_id}#horario", aviso)
+
+
+@app.post("/config/medicos/{medico_id}/licencias")
+def config_licencia(medico_id: int, desde: str = Form(""), hasta: str = Form(""),
+                    hora_desde: str = Form(""), hora_hasta: str = Form(""),
+                    conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    try:
+        adentro = configuracion.agregar_licencia(conn, medico_id=medico_id, desde=desde, hasta=hasta,
+                                                 hora_desde=hora_desde, hora_hasta=hora_hasta)  # fmt: skip
+    except (configuracion.ErrorDeConfiguracion, motor.ErrorDeAgenda) as e:
+        return volver_a(f"/config/medicos/{medico_id}#licencias", f"No se guardó: {e}.")
+    aviso = "Licencia cargada. Esos horarios ya no se ofrecen."
+    if adentro:
+        aviso += f" Hay {len(adentro)} turnos ya dados en esas fechas: están en «Turnos para revisar»."
+    return volver_a(f"/config/medicos/{medico_id}#licencias", aviso)
+
+
+@app.post("/config/licencias/{bloqueo_id}/quitar")
+def config_licencia_quitar(bloqueo_id: int, conn: psycopg.Connection = Depends(base)):
+    try:
+        medico_id = configuracion.quitar_licencia(conn, bloqueo_id)
+    except configuracion.ErrorDeConfiguracion as e:
+        return volver_a("/config", f"No se guardó: {e}.")
+    return volver_a(f"/config/medicos/{medico_id}#licencias", "Licencia quitada.")
+
+
+@app.post("/config/medicos/{medico_id}/extras")
+def config_extra(medico_id: int, sede: str = Form(""), fecha: str = Form(""),
+                 desde: str = Form(""), hasta: str = Form(""),
+                 conn: psycopg.Connection = Depends(base)):  # fmt: skip
+    return _config(f"/config/medicos/{medico_id}#extras", lambda: configuracion.agregar_dia_extra(
+        conn, medico_id=medico_id, sede_id=entero(sede) or 0, fecha=fecha, hora_desde=desde,
+        hora_hasta=hasta), "Día extra cargado.")  # fmt: skip
+
+
+@app.post("/config/extras/{extra_id}/quitar")
+def config_extra_quitar(extra_id: int, conn: psycopg.Connection = Depends(base)):
+    try:
+        medico_id = configuracion.quitar_dia_extra(conn, extra_id)
+    except configuracion.ErrorDeConfiguracion as e:
+        return volver_a("/config", f"No se guardó: {e}.")
+    return volver_a(f"/config/medicos/{medico_id}#extras", "Día extra quitado.")

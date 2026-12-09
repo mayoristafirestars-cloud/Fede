@@ -1,0 +1,15 @@
+{% if revisar %}
+<div class="tarjeta alerta" role="alert">
+  <h2><span aria-hidden="true">⚠</span> {{ revisar|length }} turno{{ 's' if revisar|length != 1 }} para revisar</h2>
+  <p>Estos turnos ya estaban dados y quedaron en un momento en que el médico no atiende. El sistema no los cancela solo: hay que avisarle a cada paciente y cambiarle el horario.</p>
+  <ul class="revisar">
+    {% for t in revisar %}
+    <li>
+      <span><strong>{{ t.inicio|ddmm }} {{ t.inicio|hhmm }}</strong> · {{ t.apellido }}, {{ t.nombre }} · {{ t.medico }}</span>
+      <span class="estado e-ausente_sin_aviso">{{ 'Dentro de una licencia' if t.problema == 'licencia' else 'Fuera del horario' }}</span>
+      <a class="boton chico" href="/turnos/{{ t.id }}/mover">Cambiar horario</a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}

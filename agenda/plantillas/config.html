@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Configuración{% endblock %}
+{% block contenido %}
+<h1>Configuración</h1>
+<nav class="indice" aria-label="Secciones de configuración"><a href="#medicos">Médicos</a><a href="#tipos">Tipos de consulta</a><a href="#sede">Sede</a><a href="/usuarios">Personas y permisos</a></nav>
+{% include "_revisar.html" %}
+
+<h2 id="medicos">Médicos</h2>
+{% if medicos %}
+<table class="lista">
+  <thead><tr><th>Médico</th><th>Especialidad</th><th>Horario</th><th>Estado</th><th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for m in medicos %}
+  <tr class="{{ 'f-atendido' if not m.activo }}">
+    <td><a href="/config/medicos/{{ m.id }}">{{ m.nombre }}</a></td>
+    <td>{{ m.especialidad }}</td>
+    <td>{% if m.franjas %}{{ m.franjas }} franja{{ 's' if m.franjas != 1 }} por semana{% else %}<span class="estado e-en_sala"><span aria-hidden="true">◆</span> Sin horario cargado</span>{% endif %}</td>
+    <td>{% if m.activo %}<span class="estado e-atendido"><span aria-hidden="true">●</span> Atiende</span>{% else %}<span class="estado"><span aria-hidden="true">—</span> De baja</span>{% endif %}</td>
+    <td class="acciones"><a class="boton chico" href="/config/medicos/{{ m.id }}">Horarios y licencias</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="vacio"><h2>Todavía no hay médicos</h2><p>Agregá el primero acá abajo y después cargale el horario.</p></div>
+{% endif %}
+<form method="post" action="/config/medicos" class="tarjeta fila">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nombre y apellido <input name="nombre" autocomplete="off" required></label>
+  <label>Especialidad <input name="especialidad" autocomplete="off" required></label>
+  <button class="boton primario">Agregar médico</button>
+</form>
+
+<h2 id="tipos">Tipos de consulta</h2>
+<p class="nada">La duración define cada cuánto se ofrece un horario. El tiempo de reposición queda libre después de cada turno. Los cambios valen para los turnos que se den desde ahora.</p>
+{% for t in tipos %}
+<form method="post" action="/config/tipos/{{ t.id }}" class="tarjeta fila compacta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nombre <input name="nombre" value="{{ t.nombre }}" required></label>
+  <label>Duración (min) <input type="number" name="duracion" value="{{ t.duracion_min }}" min="5" max="240" step="5" required></label>
+  <label>Reposición (min) <input type="number" name="reposicion" value="{{ t.reposicion_min }}" min="0" max="60" step="5"></label>
+  <label class="casilla"><input type="checkbox" name="por_bot" value="1" {{ 'checked' if t.reservable_por_bot }}> Se puede sacar por WhatsApp</label>
+  <button class="boton">Guardar</button>
+</form>
+{% endfor %}
+<form method="post" action="/config/tipos" class="tarjeta fila compacta nueva">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Tipo nuevo <input name="nombre" placeholder="ej.: Control" required></label>
+  <label>Duración (min) <input type="number" name="duracion" value="30" min="5" max="240" step="5" required></label>
+  <label>Reposición (min) <input type="number" name="reposicion" value="0" min="0" max="60" step="5"></label>
+  <label class="casilla"><input type="checkbox" name="por_bot" value="1" checked> Se puede sacar por WhatsApp</label>
+  <button class="boton primario">Agregar tipo</button>
+</form>
+
+<h2 id="sede">Sede</h2>
+{% for s in sedes %}
+<form method="post" action="/config/sedes/{{ s.id }}" class="tarjeta fila compacta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nombre <input name="nombre" value="{{ s.nombre }}" required></label>
+  <label class="ancho">Dirección <input name="direccion" value="{{ s.direccion }}" required></label>
+  <button class="boton">Guardar</button>
+</form>
+{% endfor %}
+<details {{ 'open' if not sedes }}>
+  <summary>Agregar otra sede</summary>
+  <form method="post" action="/config/sedes" class="tarjeta fila compacta">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Nombre <input name="nombre" required></label>
+    <label class="ancho">Dirección <input name="direccion" required></label>
+    <button class="boton primario">Agregar sede</button>
+  </form>
+</details>
+{% endblock %}
