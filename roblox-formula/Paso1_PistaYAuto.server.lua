@@ -1,15 +1,13 @@
---[[
-	JUEGO DE FÓRMULA — PASO 1: pista + auto que se maneja
-
-	Dónde va: Roblox Studio > Explorer > ServerScriptService > insertar un "Script"
-	y pegar todo este texto adentro.
-
-	Qué hace:
-	  1. Arma una pista ovalada con asfalto, pianos (curbs) rojos y blancos,
-	     paredes de contención y una línea de largada a cuadros.
-	  2. Arma un auto de fórmula (chasis, alerones, ruedas y asiento).
-	  3. Cuando te subís al auto, lo manejás con W/A/S/D o las flechas.
-]]
+-- JUEGO DE FÓRMULA — PASO 1: pista + auto que se maneja
+--
+-- Dónde va: Roblox Studio > Explorer > ServerScriptService > insertar un "Script"
+-- y pegar todo este texto adentro.
+--
+-- Qué hace:
+--   1. Arma una pista ovalada con asfalto, pianos (curbs) rojos y blancos,
+--      paredes de contención y una línea de largada a cuadros.
+--   2. Arma un auto de fórmula (chasis, alerones, ruedas y asiento).
+--   3. Cuando te subís al auto, lo manejás con W/A/S/D o las flechas.
 
 ---------------------------------------------------------------------
 -- AJUSTES (podés cambiar estos números para probar)
