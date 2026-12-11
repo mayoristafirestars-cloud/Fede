@@ -38,6 +38,24 @@ local ANCHO_PISTA = 40 -- unos 13 metros
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 
+-- LIMPIEZA: si en el juego quedó una copia vieja de este script (la del óvalo),
+-- borramos todo lo que arma: la pista ovalada ("Pista") y su auto ("AutoFormula").
+local function esDeUnaVersionVieja(obj)
+	return (obj.Name == "Pista" and obj:IsA("Folder")) or (obj.Name == "AutoFormula" and obj:IsA("Model"))
+end
+for _, obj in ipairs(workspace:GetChildren()) do
+	if esDeUnaVersionVieja(obj) then
+		obj:Destroy()
+	end
+end
+workspace.ChildAdded:Connect(function(obj)
+	if esDeUnaVersionVieja(obj) then
+		task.defer(function()
+			obj:Destroy()
+		end)
+	end
+end)
+
 -- Apagamos enseguida el lugar de aparición que viene por defecto
 -- (aparecés en la grilla, al lado del auto)
 for _, obj in ipairs(workspace:GetDescendants()) do
@@ -382,6 +400,12 @@ spawn.Color = Color3.fromRGB(255, 200, 0)
 spawn.Material = Enum.Material.SmoothPlastic
 spawn.Neutral = true
 spawn.Parent = carpetaPista
+-- si un script viejo lo apaga, lo volvemos a prender
+spawn:GetPropertyChangedSignal("Enabled"):Connect(function()
+	if not spawn.Enabled then
+		spawn.Enabled = true
+	end
+end)
 
 -- Dónde arranca el auto: primer lugar de la grilla
 local INICIO_AUTO = cfRecta(-14, -9, ALTURA_PISTA)
@@ -440,7 +464,7 @@ local GOMA = Color3.fromRGB(22, 22, 22)
 local LLANTA = Color3.fromRGB(60, 62, 68)
 
 local auto = Instance.new("Model")
-auto.Name = "AutoFormula"
+auto.Name = "AutoVeloz"
 
 -- El auto se diseña con el piso en Y = 0, el frente hacia -Z y la derecha hacia +X.
 -- "base" es dónde queda ese piso en el mundo.
