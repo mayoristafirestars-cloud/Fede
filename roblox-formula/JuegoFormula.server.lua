@@ -36,6 +36,15 @@ local ANCHO_PISTA = 40 -- unos 13 metros
 -- CIRCUITO
 ---------------------------------------------------------------------
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+-- Apagamos enseguida el lugar de aparición que viene por defecto
+-- (aparecés en la grilla, al lado del auto)
+for _, obj in ipairs(workspace:GetDescendants()) do
+	if obj:IsA("SpawnLocation") then
+		obj.Enabled = false
+	end
+end
 local Lighting = game:GetService("Lighting")
 
 -- Puntos del centro de la pista (x, z), en el sentido de carrera.
@@ -291,11 +300,6 @@ do
 end
 
 -- Lugar donde aparecen los jugadores: en la grilla, al lado del auto
-for _, obj in ipairs(workspace:GetDescendants()) do
-	if obj:IsA("SpawnLocation") then
-		obj.Enabled = false -- apagamos el spawn que viene por defecto
-	end
-end
 local spawn = Instance.new("SpawnLocation")
 spawn.Name = "SpawnPilotos"
 spawn.Anchored = true
@@ -346,6 +350,7 @@ do
 	sol.Parent = Lighting
 end
 
+local function armarAuto()
 ---------------------------------------------------------------------
 -- AUTO DE FÓRMULA (detallado)
 ---------------------------------------------------------------------
@@ -480,6 +485,23 @@ casco.Shape = Enum.PartType.Ball
 casco.Reflectance = 0.15
 pegar(casco)
 caja("Visera", Vector3.new(0.78, 0.22, 0.1), CFrame.new(0, 2.02, -0.83), Color3.fromRGB(15, 15, 25)).Reflectance = 0.5
+-- Cartel sobre el auto para encontrarlo de lejos (se oculta cuando manejás)
+local cartel = Instance.new("BillboardGui")
+cartel.Name = "Cartel"
+cartel.Size = UDim2.fromOffset(160, 40)
+cartel.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+cartel.AlwaysOnTop = true
+cartel.MaxDistance = 3000
+cartel.Parent = casco
+local textoCartel = Instance.new("TextLabel")
+textoCartel.Size = UDim2.fromScale(1, 1)
+textoCartel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+textoCartel.BackgroundTransparency = 0.3
+textoCartel.TextColor3 = Color3.fromRGB(255, 205, 0)
+textoCartel.Font = Enum.Font.GothamBlack
+textoCartel.TextScaled = true
+textoCartel.Text = "TU AUTO ▼"
+textoCartel.Parent = cartel
 caja("FranjaCasco", Vector3.new(0.12, 0.12, 1.0), CFrame.new(0, 2.43, -0.35), COLOR_PRINCIPAL)
 
 -- HALO (el arco de protección sobre la cabeza)
@@ -642,6 +664,7 @@ asiento:GetPropertyChangedSignal("Occupant"):Connect(function()
 		end
 	end
 	guardado = {}
+	cartel.Enabled = asiento.Occupant == nil
 	local humanoide = asiento.Occupant
 	if humanoide and humanoide.Parent then
 		for _, d in ipairs(humanoide.Parent:GetDescendants()) do
@@ -759,5 +782,19 @@ RunService.Heartbeat:Connect(function(dt)
 		r.union.C0 = r.posicion * doblar * CFrame.Angles(vueltaRueda, 0, 0)
 	end
 end)
+end -- fin de armarAuto
 
-print("Paso 3 listo: Autódromo de Buenos Aires. ¡Subite al auto y manejá con W/A/S/D!")
+print("Circuito listo. Armando el auto...")
+local salioBien, fallo = pcall(armarAuto)
+if salioBien then
+	print("Paso 3 listo: Autódromo de Buenos Aires. ¡Subite al auto y manejá con W/A/S/D!")
+else
+	warn("NO SE PUDO ARMAR EL AUTO. Mandale este mensaje a Claude: " .. tostring(fallo))
+end
+
+-- Los jugadores que ya estaban en el juego reaparecen en la grilla, al lado del auto
+for _, jugador in ipairs(Players:GetPlayers()) do
+	task.spawn(function()
+		jugador:LoadCharacter()
+	end)
+end
